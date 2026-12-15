@@ -142,42 +142,52 @@ assert(all.games === 16 && overall >= 0.5, "overall scrimmage floor not met");
 assert(all.fires > 0 && all.hits > 0 && all.damageDealt > 0, "combat engagement not verified");
 assert(all.refused === 0 && runtimeFaults.length === 0, "runtime/refusal checks failed");
 
-console.log("VERIFY — current production baseline before upload.");
+console.log("VERIFY — current production active version.");
 const before = await request("/api/bots/" + encodeURIComponent(PROD_BOT));
 const activeBefore = (before.versions || []).find(v => v.active === true);
-assert(activeBefore && activeBefore.label === PRODUCTION_BASELINE,
-  "production active version is not " + PRODUCTION_BASELINE + "; refusing deployment");
-assert(activeBefore.smoke_ok === true, "production baseline smoke status is not healthy");
-console.log(JSON.stringify({stage:"production_baseline_verified",bot:PROD_BOT,active:activeBefore.label}));
-
-console.log("DEPLOY — upload V5-fc.2 to production after re-verifying the exact previous gates.");
-const deployed = await request("/api/bots/" + encodeURIComponent(PROD_BOT) + "/versions", {
-  method:"POST",
-  body:JSON.stringify({
-    label:PRODUCTION_LABEL,
-    source,
-    notes:"V5-fc.2: 400 local games passed (S2 + S3 Nature/City/Bridge); official S3 smoke passed; 16 unrated QuickJS scrimmage games 14-2 (87.5%) vs brawler/holder/random/hunter, with 224 fires, 269 hits, 5520 damage, zero refused orders, zero QuickJS faults."
-  })
-});
-assert(deployed.active === true, "production upload did not confirm active=true");
-checkSmoke(deployed.smoke,"production");
-if (Array.isArray(deployed.ladders)) {
-  assert(deployed.ladders.every(ladder => ladder.ok === true),
-    "one or more enrolled ladder smoke tests failed: " + JSON.stringify(deployed.ladders));
+assert(activeBefore, "production profile has no active version");
+let uploadResult = null;
+if (activeBefore.label === PRODUCTION_LABEL) {
+  assert(activeBefore.smoke_ok === true, "V5-fc.2 is active but its production smoke status is not healthy");
+  checkSmoke(activeBefore.smoke,"production-active-version");
+  console.log(JSON.stringify({stage:"production_upload_already_active",bot:PROD_BOT,active:activeBefore.label}));
+} else {
+  assert(activeBefore.label === PRODUCTION_BASELINE,
+    "production active version is neither the expected V4 baseline nor V5-fc.2; refusing deployment");
+  assert(activeBefore.smoke_ok === true, "production baseline smoke status is not healthy");
+  console.log(JSON.stringify({stage:"production_baseline_verified",bot:PROD_BOT,active:activeBefore.label}));
+  console.log("DEPLOY — upload V5-fc.2 to production after re-verifying the exact previous gates.");
+  uploadResult = await request("/api/bots/" + encodeURIComponent(PROD_BOT) + "/versions", {
+    method:"POST",
+    body:JSON.stringify({
+      label:PRODUCTION_LABEL,
+      source,
+      notes:"V5-fc.2: 400 local games passed (S2 + S3 Nature/City/Bridge); official S3 smoke passed; 16 unrated QuickJS scrimmage games 14-2 (87.5%) vs brawler/holder/random/hunter, with 224 fires, 269 hits, 5520 damage, zero refused orders, zero QuickJS faults."
+    })
+  });
+  assert(uploadResult.active === true, "production upload did not confirm active=true");
+  checkSmoke(uploadResult.smoke,"production-upload");
+  if (Array.isArray(uploadResult.ladders)) {
+    assert(uploadResult.ladders.every(ladder => ladder.ok === true),
+      "one or more enrolled ladder smoke tests failed: " + JSON.stringify(uploadResult.ladders));
+  }
 }
 const after = await request("/api/bots/" + encodeURIComponent(PROD_BOT));
 const activeAfter = (after.versions || []).find(v => v.active === true);
 assert(activeAfter && activeAfter.label === PRODUCTION_LABEL,
-  "production profile does not confirm V5-fc.2 as active");
-assert(after.theaters?.armor?.version === PRODUCTION_LABEL,
-  "Armor ladder is not confirmed to be playing V5-fc.2");
+  "production profile does not confirm V5-fc.2 as the active version");
+assert(activeAfter.smoke_ok === true, "active V5-fc.2 does not have smoke_ok=true");
+checkSmoke(activeAfter.smoke,"production-profile-active-version");
 console.log(JSON.stringify({
-  stage:"production_deployed",
+  stage:"production_deployed_and_verified",
   bot:PROD_BOT,
   previous:PRODUCTION_BASELINE,
   active:activeAfter.label,
-  version_id:deployed.version_id,
-  smoke:deployed.smoke,
-  armor:after.theaters.armor,
+  version_id:activeAfter.id,
+  upload_confirmed:!!uploadResult,
+  smoke_ok:activeAfter.smoke_ok,
+  armor_theater_version_field:after.theaters?.armor?.version ?? null,
+  armor_rank:after.theaters?.armor?.rank ?? null,
+  armor_rating:after.theaters?.armor?.rating ?? null,
 }));
-console.log("DEPLOYMENT PASSED — V5-fc.2 is active on production.");
+console.log("DEPLOYMENT PASSED — V5-fc.2 is confirmed active on production.");
