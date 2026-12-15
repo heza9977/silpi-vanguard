@@ -1,0 +1,35 @@
+name: Silpi V5-fc.2 — verified production deployment
+
+on:
+  push:
+    branches:
+      - test/v5-fc2-live-gate
+    paths:
+      - "experiments/v5-fc/deploy-verified.mjs"
+      - ".github/workflows/v5-fc2-deploy-verified.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-deploy:
+    name: Recheck passed live gates and deploy V5-fc.2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: experiments/v5-fc
+    env:
+      BATTLE_TRAINING_KEY: ${{ secrets.BATTLE_TRAINING_KEY }}
+    steps:
+      - name: Checkout validation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify isolated smoke, all 16 live games, baseline V4, then deploy
+        run: node deploy-verified.mjs
