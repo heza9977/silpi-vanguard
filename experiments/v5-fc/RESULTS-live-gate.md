@@ -16,7 +16,7 @@ Result: PASS. The official Battle.training SDK was downloaded and syntax-checked
 | S2 mixed | 160 | 144-16-0 | 90.0% | 0 | 0.0 | 160/160 | 0.009 ms | 5.976 ms | 21 |
 | S3 nature | 80 | 73-7-0 | 91.3% | 0 | 0.0 | 80/80 | 0.011 ms | 7.904 ms | 5 |
 | S3 city | 80 | 74-6-0 | 92.5% | 0 | 0.0 | 80/80 | 0.010 ms | 5.690 ms | 9 |
-| S3 bridge | 80 | 73-7-0 | 91.3% | 0 | 0.0 | 80/80 | 0.011 ms | 7.904 ms | 10 |
+| S3 bridge | 80 | 73-7-0 | 91.3% | 0 | 0.0 | 80/80 | 0.011 ms | 9.764 ms | 10 |
 | **Total** | **400** | **364-36-0** | **91.0%** | **0** | **0.0** | **400/400** | — | — | **45** |
 
 All four local quality gates passed: win-rate thresholds, zero tick errors, zero refused orders, all replays verified, Node tick p99 <0.5 ms, and hello max <80 ms.
