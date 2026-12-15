@@ -1,0 +1,62 @@
+name: Silpi Apex Phalanx V1 isolated S3 test
+
+on:
+  push:
+    branches:
+      - test/silpi-apex-phalanx-v1
+    paths:
+      - "experiments/apex-phalanx/**"
+      - ".github/workflows/apex-phalanx-v1-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  matched-s3:
+    name: Official Season 3 local simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: experiments/apex-phalanx
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download and fingerprint official simulator SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          curl --fail --show-error --location https://api.battle.training/sdk/arena-sim.mjs --output arena-sim.mjs
+          curl --fail --show-error --location https://api.battle.training/sdk/local-test.mjs --output local-test.mjs
+          sha256sum controller.js source-v27-original.js v5-fc2-reference.js arena-sim.mjs local-test.mjs | tee artifacts/sha256.txt
+          node --check controller.js
+          node --check source-v27-original.js
+          node --check v5-fc2-reference.js
+          node --check arena-sim.mjs
+          node --check local-test.mjs
+      - name: Run Apex Phalanx V1 against four S3 opponents
+        shell: bash
+        run: |
+          set -euo pipefail
+          node local-test.mjs controller.js --seeds 20 --vs brawler,holder,random,hunter --rules s3 2>&1 | tee artifacts/apex-phalanx-v1.log
+      - name: Run V5-fc.2 reference against the same S3 opponents and seeds
+        shell: bash
+        run: |
+          set -euo pipefail
+          node local-test.mjs v5-fc2-reference.js --seeds 20 --vs brawler,holder,random,hunter --rules s3 2>&1 | tee artifacts/v5-fc2-reference.log
+      - name: Upload reproducible test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silpi-apex-phalanx-v1-s3-${{ github.run_id }}
+          path: |
+            experiments/apex-phalanx/artifacts/
+            experiments/apex-phalanx/arena-sim.mjs
+            experiments/apex-phalanx/local-test.mjs
+          if-no-files-found: warn
+          retention-days: 30
