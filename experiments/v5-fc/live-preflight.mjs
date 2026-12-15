@@ -7,7 +7,7 @@ const TEST_BOT = "silpi-v5fc2-preflight";
 const SOURCE_PATH = new URL("./controller_fc2.js", import.meta.url);
 const source = fs.readFileSync(SOURCE_PATH, "utf8");
 const runId = process.env.GITHUB_RUN_ID || String(Date.now());
-const preflightLabel = ("preflight-" + runId).slice(0, 32);
+const preflightLabel = ("preflight-" + runId + "-a" + (process.env.GITHUB_RUN_ATTEMPT || "1")).slice(0, 32);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 if (!KEY) {
@@ -39,16 +39,30 @@ function assert(condition, message) {
 }
 function checkSmoke(smoke, label) {
   assert(smoke && typeof smoke === "object", label + ": missing smoke report");
+  const mapNames = ["nature","city","bridge"];
+  const maps = smoke.maps && typeof smoke.maps === "object" ? smoke.maps : {};
+  const mapChecks = Object.fromEntries(mapNames.map(name => {
+    const map = maps[name];
+    return [name, !!map && map.survived === true &&
+      map.failures === 0 && map.timeouts === 0 && map.exceptions === 0 &&
+      Number.isFinite(map.budgetMaxPerTick) && map.budgetMaxPerTick < 30];
+  }));
+  const draftCosts = {scout:2,mbt:4,artillery:4,drone:2,missile:4,engineer:3,apc:3};
+  const draft = Array.isArray(smoke.draft) ? smoke.draft : [];
+  const draftCost = draft.reduce((sum,kind) => sum + (draftCosts[kind] ?? 999), 0);
+  const draftLegal = draft.length >= 3 && draft.length <= 5 &&
+    draft.every(kind => Object.hasOwn(draftCosts, kind)) && draftCost <= 12;
   const checks = {
-    ticks_400: smoke.ticks === 400,
+    s3_match_smoke: smoke.stage === "match" && smoke.season === "s3" && smoke.rules_version === "s3.0.1",
     failures_zero: smoke.failures === 0,
     timeouts_zero: smoke.timeouts === 0,
     exceptions_zero: smoke.exceptions === 0,
-    draft_ok: smoke.draft_ok === true,
-    budget_below_30: Number.isFinite(smoke.budgetMaxPerTick) && smoke.budgetMaxPerTick < 30,
+    last_error_null: smoke.lastError === null,
+    all_three_s3_maps_survived: mapNames.every(name => mapChecks[name]),
+    draft_legal: draftLegal,
   };
-  console.log(JSON.stringify({stage:label,smoke,checks}));
-  assert(Object.values(checks).every(Boolean), label + ": official 400-tick smoke test did not meet every gate");
+  console.log(JSON.stringify({stage:label,smoke,checks,mapChecks,draftCost}));
+  assert(Object.values(checks).every(Boolean), label + ": official Season 3 smoke report did not meet every gate");
 }
 function findRuntimeFaults(value, path = "sandbox", out = []) {
   if (!value || typeof value !== "object") return out;
@@ -198,7 +212,7 @@ console.log("STAGE 4 — conditional production deployment.");
 const profile = await request("/api/bots/" + encodeURIComponent(PROD_BOT));
 const versions = Array.isArray(profile.versions) ? profile.versions : [];
 const active = versions.find(version => version.active === true);
-assert(active && active.label === "v4", "production bot is not still on v4; refusing to overwrite an unexpected active version");
+assert(active && active.label === "v3", "production bot is not still on the verified v3 baseline; refusing to overwrite an unexpected active version");
 const productionLabel = "v5-fc.2";
 const deployed = await upload(PROD_BOT, productionLabel, "Silpi V5-fc.2 deployed after local Season 2/3 tests, official 400-tick smoke test, and unrated QuickJS scrimmages.");
 assert(deployed.active === true, "production upload did not confirm active=true");
@@ -211,5 +225,5 @@ const after = await request("/api/bots/" + encodeURIComponent(PROD_BOT));
 const afterVersions = Array.isArray(after.versions) ? after.versions : [];
 const activeAfter = afterVersions.find(version => version.active === true);
 assert(activeAfter && activeAfter.label === productionLabel, "public profile did not confirm the new active production version");
-console.log(JSON.stringify({stage:"production_deployed",bot:PROD_BOT,previous:"v4",active:activeAfter.label,version_id:deployed.version_id,smoke:deployed.smoke,ladders:deployed.ladders || []}));
+console.log(JSON.stringify({stage:"production_deployed",bot:PROD_BOT,previous:"v3",active:activeAfter.label,version_id:deployed.version_id,smoke:deployed.smoke,ladders:deployed.ladders || []}));
 console.log("DEPLOYMENT PASSED — V5-fc.2 is active on the production bot.");
