@@ -213,7 +213,7 @@ const report = [
   "",
   "## One-factor V2 change",
   "",
-  "V2 changes ground steering obstacle validation only: V1 sampled one point at 1.15 tiles ahead; V2 requires both 0.8- and 1.6-tile lookahead samples to be passable. Other tactical and draft logic is unchanged.",
+  "V2 changes only the missile-carrier MBT standoff threshold: retreat begins at 32 tiles from an MBT (V1: 24); other tactical and draft logic is unchanged.",
   "",
   "## Match results",
   ""

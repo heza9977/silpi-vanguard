@@ -1,8 +1,8 @@
-// SILPI VANGUARD — APEX PHALANX V2 — DOUBLE-LOOKAHEAD PATHING | Season 3 (S3.0.1)
+// SILPI VANGUARD — APEX PHALANX V2 — MBT STANDOFF 32 | Season 3 (S3.0.1)
 // Controller identity: Silpi Vanguard.
 // Tactical reference supplied by the user: C4ISR Tactical Controller v27, based on Hiii-2255 Rank #1 doctrine concepts.
 // Modules: Parallel-Lock + Single-Fire; Synchronized Double-Volley; Phalanx Short Drone-Screen.
-// V2 tactical delta: ground steering requires two passable lookahead samples at 0.8 and 1.6 tiles; all other V1 logic is retained.
+// V2 tactical delta: missile carriers retreat from MBT at 32 tiles (V1: 24) to stay outside the 30-tile MBT gun envelope; all other V1 logic is retained.
 
 const FP = 65536;
 const FULL = 4096;
@@ -286,15 +286,11 @@ function steerToPoint(u, spec, gx, gy, allowReverse, unitsList, isAir, slowFract
     for (let k = 0; k < offsets.length; k++) {
       const a = (want + offsets[k]) & (FULL - 1);
       const rad = (a / FULL) * TWO_PI;
-      const lx1 = u.x + Math.cos(rad) * FP * 0.8;
-      const ly1 = u.y + Math.sin(rad) * FP * 0.8;
-      const lx2 = u.x + Math.cos(rad) * FP * 1.6;
-      const ly2 = u.y + Math.sin(rad) * FP * 1.6;
-      const ltx1 = clamp(Math.floor(lx1 / FP), 0, W - 1);
-      const lty1 = clamp(Math.floor(ly1 / FP), 0, H - 1);
-      const ltx2 = clamp(Math.floor(lx2 / FP), 0, W - 1);
-      const lty2 = clamp(Math.floor(ly2 / FP), 0, H - 1);
-      if (isTilePassable(ltx1, lty1) && isTilePassable(ltx2, lty2)) {
+      const lx = u.x + Math.cos(rad) * FP * 1.15;
+      const ly = u.y + Math.sin(rad) * FP * 1.15;
+      const ltx = clamp(Math.floor(lx / FP), 0, W - 1);
+      const lty = clamp(Math.floor(ly / FP), 0, H - 1);
+      if (isTilePassable(ltx, lty)) {
         want = a;
         break;
       }
@@ -686,7 +682,7 @@ globalThis.controller = {
         const currentlyRearming = u.ammo < 3 && dist(u.x, u.y, spawnPt[0], spawnPt[1]) <= (rules.resupply?.radius ?? FP * 3) + FP;
         const suppressMissilePanic = blindMissileOnly && nearThreat && nearThreat.kind === "missile";
         const staleBlindNearThreat = zeroDronePair && nearThreat && !nearThreat.live && nearThreatDist >= FP * 16;
-        const nearThreatRetreat = nearThreat && nearThreatDist < FP * 24 && !suppressMissilePanic && !holdOwnSightLock && !staleBlindNearThreat;
+        const nearThreatRetreat = nearThreat && nearThreatDist < FP * (nearThreat.kind === "mbt" ? 32 : 24) && !suppressMissilePanic && !holdOwnSightLock && !staleBlindNearThreat;
 
         if (needRearm || currentlyRearming) {
           if (dist(u.x, u.y, spawnPt[0], spawnPt[1]) <= (rules.resupply?.radius ?? FP * 3) * 0.85) {
