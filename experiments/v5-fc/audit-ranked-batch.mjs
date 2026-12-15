@@ -61,6 +61,39 @@ for (const id of IDS) {
         typeCounts[type]=(typeCounts[type]||0)+1;
         for (const k of Object.keys(e)) keyCounts[k]=(keyCounts[k]||0)+1;
       }
+      const header = valid.find(x => x.type === "header") || null;
+      const ownReplaySide = Array.isArray(header?.bots) ? header.bots.findIndex(bot => bot?.name === BOT) : -1;
+      const actionSummary = {
+        replay_side: ownReplaySide < 0 ? "UNKNOWN" : ownReplaySide === 0 ? "A" : "B",
+        ticks_with_orders:0, order_count:0, fire_orders:0, target_orders:0, aim_at_orders:0,
+        moving_orders:0, stationary_orders:0, steering_orders:0,
+        stationary_without_fire_or_target:0, first_fire_tick:null, last_fire_tick:null,
+        per_unit:{}
+      };
+      for (const event of valid) {
+        if (event.type !== "tick" || ownReplaySide < 0 || !Array.isArray(event.o)) continue;
+        const ownOrders = Array.isArray(event.o[ownReplaySide]) ? event.o[ownReplaySide] : [];
+        if (ownOrders.length) actionSummary.ticks_with_orders++;
+        for (const order of ownOrders) {
+          const unit = String(order.id ?? "unknown");
+          const unitStats = actionSummary.per_unit[unit] ??= {orders:0,fire:0,target:0,aimAt:0,moving:0,stationary:0,steering:0};
+          actionSummary.order_count++; unitStats.orders++;
+          const hasFire = Object.hasOwn(order,"fire");
+          const hasTarget = Object.hasOwn(order,"target");
+          const hasAim = Object.hasOwn(order,"aimAt");
+          if (hasFire) {
+            actionSummary.fire_orders++; unitStats.fire++;
+            if (actionSummary.first_fire_tick===null) actionSummary.first_fire_tick=event.t;
+            actionSummary.last_fire_tick=event.t;
+          }
+          if (hasTarget) { actionSummary.target_orders++; unitStats.target++; }
+          if (hasAim) { actionSummary.aim_at_orders++; unitStats.aimAt++; }
+          if (Number(order.throttle||0)!==0) { actionSummary.moving_orders++; unitStats.moving++; }
+          else if (Object.hasOwn(order,"throttle")) { actionSummary.stationary_orders++; unitStats.stationary++; }
+          if (Number(order.steer||0)!==0) { actionSummary.steering_orders++; unitStats.steering++; }
+          if (Object.hasOwn(order,"throttle") && Number(order.throttle||0)===0 && !hasFire && !hasTarget) actionSummary.stationary_without_fire_or_target++;
+        }
+      }
       const expectedHashes = findHash({match,game});
       const actualHash = crypto.createHash("sha256").update(raw).digest("hex");
       games.push({
@@ -78,6 +111,13 @@ for (const id of IDS) {
         invalid_json_lines:invalid,
         tick_min:ticks.length?ticks.reduce((a,b)=>Math.min(a,b),Infinity):null,
         tick_max:ticks.length?ticks.reduce((a,b)=>Math.max(a,b),-Infinity):null,
+        rules_version:header?.rulesVersion ?? null,
+        rules_hash:header?.rulesHash ?? null,
+        seed:header?.seed ?? null,
+        map_hash:header?.mapHash ?? null,
+        drafts:header?.drafts ?? null,
+        bots:header?.bots ?? null,
+        action_summary:actionSummary,
         event_types:Object.entries(typeCounts).sort((a,b)=>b[1]-a[1]).slice(0,30),
         common_event_keys:Object.entries(keyCounts).sort((a,b)=>b[1]-a[1]).slice(0,40),
         structurally_valid:lines.length>0 && invalid===0
