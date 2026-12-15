@@ -1,8 +1,8 @@
-// SILPI VANGUARD — APEX PHALANX V2 — CAPTURE-FIRST 24 | Season 3 (S3.0.1)
+// SILPI VANGUARD — APEX PHALANX V2 — DOUBLE-LOOKAHEAD PATHING | Season 3 (S3.0.1)
 // Controller identity: Silpi Vanguard.
 // Tactical reference supplied by the user: C4ISR Tactical Controller v27, based on Hiii-2255 Rank #1 doctrine concepts.
 // Modules: Parallel-Lock + Single-Fire; Synchronized Double-Volley; Phalanx Short Drone-Screen.
-// V2 tactical delta: capture-first radius expanded from 17 to 24 tiles; all other V1 executable logic is retained.
+// V2 tactical delta: ground steering requires two passable lookahead samples at 0.8 and 1.6 tiles; all other V1 logic is retained.
 
 const FP = 65536;
 const FULL = 4096;
@@ -41,7 +41,6 @@ const SYNC_MAX_HOLD_TICKS = 16;
 const PHALANX_TICKS = 200;
 const PHALANX_LEAD = 15;
 const PHALANX_SPREAD = 150;
-const CAPTURE_FIRST_RADIUS = FP * 24; // V2 one-factor change: V1 was 17 tiles.
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 function dist(ax, ay, bx, by) { return Math.hypot(bx - ax, by - ay); }
@@ -287,11 +286,15 @@ function steerToPoint(u, spec, gx, gy, allowReverse, unitsList, isAir, slowFract
     for (let k = 0; k < offsets.length; k++) {
       const a = (want + offsets[k]) & (FULL - 1);
       const rad = (a / FULL) * TWO_PI;
-      const lx = u.x + Math.cos(rad) * FP * 1.15;
-      const ly = u.y + Math.sin(rad) * FP * 1.15;
-      const ltx = clamp(Math.floor(lx / FP), 0, W - 1);
-      const lty = clamp(Math.floor(ly / FP), 0, H - 1);
-      if (isTilePassable(ltx, lty)) {
+      const lx1 = u.x + Math.cos(rad) * FP * 0.8;
+      const ly1 = u.y + Math.sin(rad) * FP * 0.8;
+      const lx2 = u.x + Math.cos(rad) * FP * 1.6;
+      const ly2 = u.y + Math.sin(rad) * FP * 1.6;
+      const ltx1 = clamp(Math.floor(lx1 / FP), 0, W - 1);
+      const lty1 = clamp(Math.floor(ly1 / FP), 0, H - 1);
+      const ltx2 = clamp(Math.floor(lx2 / FP), 0, W - 1);
+      const lty2 = clamp(Math.floor(ly2 / FP), 0, H - 1);
+      if (isTilePassable(ltx1, lty1) && isTilePassable(ltx2, lty2)) {
         want = a;
         break;
       }
@@ -762,7 +765,7 @@ globalThis.controller = {
           const d = dist(u.x, u.y, tgt.x, tgt.y);
           const safeOb = pickSafeObjective(o, u, false, myCi === 1 ? claimedObj : null, killAdvantage, blindMissileOnly);
           if (safeOb && myCi === 0) claimedObj = safeOb;
-          const nearFreeOb = safeOb && safeOb.owner !== side && dist(u.x, u.y, safeOb.x, safeOb.y) <= CAPTURE_FIRST_RADIUS;
+          const nearFreeOb = safeOb && safeOb.owner !== side && dist(u.x, u.y, safeOb.x, safeOb.y) <= FP * 17;
           const passiveCoverEnemy = o.tick > 700 && (!nearThreat || nearThreatDist > FP * 26) && safeOb && safeOb.owner !== side;
           if (nearFreeOb || passiveCoverEnemy) {
             if (dist(u.x, u.y, safeOb.x, safeOb.y) > safeOb.radius * 0.55) {
