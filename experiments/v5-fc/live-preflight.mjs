@@ -61,13 +61,13 @@ function findRuntimeFaults(value, path = "sandbox", out = []) {
   }
   return out;
 }
-async function upload(bot, label) {
+async function upload(bot, label, notes) {
   return await request("/api/bots/" + encodeURIComponent(bot) + "/versions", {
     method: "POST",
     body: JSON.stringify({
       label,
       source,
-      notes: "Silpi V5-fc.2 staged validation. Experimental test copy; no ladder enrolment."
+      notes
     })
   });
 }
@@ -116,7 +116,7 @@ async function submitScrimmage(vs, seed, version) {
 
 console.log("STAGE 2 — create/reuse isolated Battle.training test bot and run official upload smoke test.");
 await createOrReuseTestBot();
-const testUpload = await upload(TEST_BOT, preflightLabel);
+const testUpload = await upload(TEST_BOT, preflightLabel, "Silpi V5-fc.2 preflight copy for isolated 400-tick smoke and unrated scrimmage; not enrolled on any ladder.");
 assert(testUpload.active === true, "preflight version did not become active on the isolated test bot");
 checkSmoke(testUpload.smoke, "preflight 400-tick smoke");
 console.log("STAGE 2 PASSED — only the isolated, non-enrolled test bot was changed.");
@@ -200,7 +200,7 @@ const versions = Array.isArray(profile.versions) ? profile.versions : [];
 const active = versions.find(version => version.active === true);
 assert(active && active.label === "v4", "production bot is not still on v4; refusing to overwrite an unexpected active version");
 const productionLabel = "v5-fc.2";
-const deployed = await upload(PROD_BOT, productionLabel);
+const deployed = await upload(PROD_BOT, productionLabel, "Silpi V5-fc.2 deployed after local Season 2/3 tests, official 400-tick smoke test, and unrated QuickJS scrimmages.");
 assert(deployed.active === true, "production upload did not confirm active=true");
 checkSmoke(deployed.smoke, "production 400-tick smoke");
 if (Array.isArray(deployed.ladders)) {
