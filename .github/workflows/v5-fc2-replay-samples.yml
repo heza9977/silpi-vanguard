@@ -1,0 +1,41 @@
+name: Silpi DOT — tactical replay samples
+
+on:
+  push:
+    branches:
+      - test/v5-fc2-live-gate
+    paths:
+      - "experiments/v5-fc/inspect-replay-samples.mjs"
+      - ".github/workflows/v5-fc2-replay-samples.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-replays:
+    name: Inspect compact replay observations and actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/v5-fc
+    env:
+      BATTLE_TRAINING_KEY: ${{ secrets.BATTLE_TRAINING_KEY }}
+    steps:
+      - name: Checkout Silpi audit branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Inspect selected V5-fc.2 and V4 replay samples (GET only)
+        run: node inspect-replay-samples.mjs
+      - name: Preserve replay sample report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silpi-replay-samples-2026-12-15
+          path: experiments/v5-fc/replay-samples.json
+          if-no-files-found: warn
+          retention-days: 30
