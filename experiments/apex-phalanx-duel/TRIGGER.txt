@@ -1,0 +1,1 @@
+Trigger the isolated direct-duel workflow after its workflow definition has been committed. No production action.
