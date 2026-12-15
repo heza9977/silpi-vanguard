@@ -28,3 +28,5 @@ for(const id of IDS){
 }
 fs.writeFileSync("replay-samples.json",JSON.stringify(out,null,2));
 console.log("REPLAY_SAMPLE_SUMMARY "+JSON.stringify({matches:out.matches.length,games:out.matches.reduce((n,m)=>n+m.games.length,0),versions:Object.fromEntries([...new Set(out.matches.map(m=>m.controller_version))].map(v=>[v,out.matches.filter(m=>m.controller_version===v).length]))}));
+
+// Audit-only revision to ensure the newly added workflow is triggered after creation.
