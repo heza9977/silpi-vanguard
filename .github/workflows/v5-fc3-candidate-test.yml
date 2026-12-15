@@ -1,0 +1,83 @@
+name: Silpi V5-fc.3 isolated matched candidate test
+
+on:
+  push:
+    branches:
+      - test/v5-fc3-fire-pause
+    paths:
+      - "experiments/v5-fc/controller_fc2.js"
+      - "experiments/v5-fc/controller_fc3.js"
+      - ".github/workflows/v5-fc3-candidate-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  matched-s3:
+    name: Paired Season 3 map-family comparison (V5-fc.2 vs V5-fc.3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: experiments/v5-fc
+    steps:
+      - name: Checkout isolated candidate branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Record exact sources and syntax-check
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          sha256sum controller_fc2.js controller_fc3.js | tee artifacts/controller-sha256.txt
+          diff -u controller_fc2.js controller_fc3.js > artifacts/fc2-to-fc3.diff || test $? -eq 1
+          node --check controller_fc2.js
+          node --check controller_fc3.js
+
+      - name: Download and fingerprint official local simulator SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --location https://api.battle.training/sdk/arena-sim.mjs --output arena-sim.mjs
+          curl --fail --show-error --location https://api.battle.training/sdk/local-test.mjs --output local-test.mjs
+          sha256sum arena-sim.mjs local-test.mjs | tee artifacts/sdk-sha256.txt
+          node --check arena-sim.mjs
+          node --check local-test.mjs
+
+      - name: Nature — same 10 seeds, four opponents, both sides
+        shell: bash
+        run: |
+          set -euo pipefail
+          node local-test.mjs controller_fc2.js --rules s3 --family nature --seeds 10 --vs brawler,holder,random,hunter --profile 2>&1 | tee artifacts/nature-fc2.log
+          node local-test.mjs controller_fc3.js --rules s3 --family nature --seeds 10 --vs brawler,holder,random,hunter --profile 2>&1 | tee artifacts/nature-fc3.log
+
+      - name: City — same 10 seeds, four opponents, both sides
+        shell: bash
+        run: |
+          set -euo pipefail
+          node local-test.mjs controller_fc2.js --rules s3 --family city --seeds 10 --vs brawler,holder,random,hunter --profile 2>&1 | tee artifacts/city-fc2.log
+          node local-test.mjs controller_fc3.js --rules s3 --family city --seeds 10 --vs brawler,holder,random,hunter --profile 2>&1 | tee artifacts/city-fc3.log
+
+      - name: Bridge — same 10 seeds, four opponents, both sides
+        shell: bash
+        run: |
+          set -euo pipefail
+          node local-test.mjs controller_fc2.js --rules s3 --family bridge --seeds 10 --vs brawler,holder,random,hunter --profile 2>&1 | tee artifacts/bridge-fc2.log
+          node local-test.mjs controller_fc3.js --rules s3 --family bridge --seeds 10 --vs brawler,holder,random,hunter --profile 2>&1 | tee artifacts/bridge-fc3.log
+
+      - name: Upload reproducible evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silpi-v5-fc3-matched-s3-${{ github.run_id }}
+          path: |
+            experiments/v5-fc/artifacts/
+            experiments/v5-fc/arena-sim.mjs
+            experiments/v5-fc/local-test.mjs
+          if-no-files-found: warn
+          retention-days: 30
