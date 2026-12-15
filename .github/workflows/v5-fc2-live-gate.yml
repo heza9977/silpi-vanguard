@@ -1,0 +1,106 @@
+name: Silpi V5-fc.2 — three-stage Battle.training gate
+
+on:
+  push:
+    branches:
+      - test/v5-fc2-live-gate
+    paths:
+      - "experiments/v5-fc/controller_fc2.js"
+      - "experiments/v5-fc/validate-local.mjs"
+      - "experiments/v5-fc/live-preflight.mjs"
+      - ".github/workflows/v5-fc2-live-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-gate:
+    name: Stage 1 — official local SDK, S2 and S3 map families
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: experiments/v5-fc
+    steps:
+      - name: Checkout isolated validation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download official Battle.training SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          curl --fail --show-error --location https://api.battle.training/sdk/arena-sim.mjs --output arena-sim.mjs
+          curl --fail --show-error --location https://api.battle.training/sdk/local-test.mjs --output local-test.mjs
+          sha256sum arena-sim.mjs local-test.mjs controller_fc2.js | tee artifacts/source-fingerprints.sha256
+          node --check controller_fc2.js
+          node --check arena-sim.mjs
+          node --check local-test.mjs
+          node --check validate-local.mjs
+          node --check live-preflight.mjs
+
+      - name: Run public-ladder rules S2 — 20 seeds
+        shell: bash
+        run: |
+          set -o pipefail
+          node local-test.mjs controller_fc2.js --rules s2 --seeds 20 --vs brawler,holder,random,hunter --profile --quiet 2>&1 | tee artifacts/local-s2.log
+
+      - name: Run Season 3 Nature — 10 seeds
+        shell: bash
+        run: |
+          set -o pipefail
+          node local-test.mjs controller_fc2.js --rules s3 --family nature --seeds 10 --vs brawler,holder,random,hunter --profile --quiet 2>&1 | tee artifacts/local-s3-nature.log
+
+      - name: Run Season 3 City — 10 seeds
+        shell: bash
+        run: |
+          set -o pipefail
+          node local-test.mjs controller_fc2.js --rules s3 --family city --seeds 10 --vs brawler,holder,random,hunter --profile --quiet 2>&1 | tee artifacts/local-s3-city.log
+
+      - name: Run Season 3 Bridge — 10 seeds
+        shell: bash
+        run: |
+          set -o pipefail
+          node local-test.mjs controller_fc2.js --rules s3 --family bridge --seeds 10 --vs brawler,holder,random,hunter --profile --quiet 2>&1 | tee artifacts/local-s3-bridge.log
+
+      - name: Enforce local quality gates
+        run: |
+          node validate-local.mjs artifacts/local-s2.log artifacts/local-s3-nature.log artifacts/local-s3-city.log artifacts/local-s3-bridge.log | tee artifacts/local-gate-summary.jsonl
+
+      - name: Upload Stage 1 logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silpi-v5-fc2-stage1-${{ github.run_id }}
+          path: experiments/v5-fc/artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  live-gates-and-deploy:
+    name: Stages 2–4 — official smoke, QuickJS scrimmage, conditional deploy
+    needs: local-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: experiments/v5-fc
+    env:
+      BATTLE_TRAINING_KEY: ${{ secrets.BATTLE_TRAINING_KEY }}
+    steps:
+      - name: Checkout isolated validation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Stage 2 — test-bot upload and official 400-tick smoke; Stage 3 — unrated QuickJS scrimmages; Stage 4 — guarded production deploy
+        run: node live-preflight.mjs
+
