@@ -1,0 +1,54 @@
+name: Apex Phalanx V2 direct duels vs V5-fc.2
+
+on:
+  push:
+    branches:
+      - test/silpi-apex-phalanx-v2-duel
+    paths:
+      - "experiments/apex-phalanx-duel/**"
+      - ".github/workflows/apex-phalanx-v2-matched-duel.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  matched-duels:
+    name: Official S3 V1 V2 V5 direct duels
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: experiments/apex-phalanx-duel
+    steps:
+      - name: Checkout isolated experiment
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download official simulator SDK and fingerprint sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          curl --fail --show-error --location https://api.battle.training/sdk/arena-sim.mjs --output arena-sim.mjs
+          sha256sum controller-v1.js controller-v2.js v5-fc2-reference.js duel-test-v2.mjs arena-sim.mjs | tee artifacts/sha256.txt
+          node --check controller-v1.js
+          node --check controller-v2.js
+          node --check v5-fc2-reference.js
+          node --check duel-test-v2.mjs
+          node --check arena-sim.mjs
+      - name: Run matched direct-duel matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          node duel-test-v2.mjs 20 2>&1 | tee artifacts/v2-direct-duels.log
+      - name: Upload results and verified loss replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-phalanx-v2-direct-duels-${{ github.run_id }}
+          path: |
+            experiments/apex-phalanx-duel/artifacts/
+          if-no-files-found: warn
+          retention-days: 30
