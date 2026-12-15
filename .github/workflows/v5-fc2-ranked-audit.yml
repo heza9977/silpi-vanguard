@@ -1,0 +1,44 @@
+name: Silpi DOT — pending ranked replay audit
+
+on:
+  push:
+    branches:
+      - test/v5-fc2-live-gate
+    paths:
+      - "experiments/v5-fc/audit-ranked-batch.mjs"
+      - ".github/workflows/v5-fc2-ranked-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  read-only-ranked-audit:
+    name: Fetch and verify pending ranked replays
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: experiments/v5-fc
+    env:
+      BATTLE_TRAINING_KEY: ${{ secrets.BATTLE_TRAINING_KEY }}
+    steps:
+      - name: Checkout Silpi audit branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Fetch match details and game-specific replay JSONL (GET only)
+        run: node audit-ranked-batch.mjs
+
+      - name: Preserve audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silpi-ranked-replay-audit-2026-12-15
+          path: experiments/v5-fc/ranked-batch-audit.json
+          if-no-files-found: warn
+          retention-days: 30
