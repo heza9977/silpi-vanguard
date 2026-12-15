@@ -2,7 +2,7 @@
 // Controller identity: Silpi Vanguard.
 // Tactical reference supplied by the user: C4ISR Tactical Controller v27, based on Hiii-2255 Rank #1 doctrine concepts.
 // Modules: Parallel-Lock + Single-Fire; Synchronized Double-Volley; Phalanx Short Drone-Screen.
-// Branding/header only: control logic is unchanged from the uploaded source.
+// V2 tactical delta: capture-first radius expanded from 17 to 24 tiles; all other V1 executable logic is retained.
 
 const FP = 65536;
 const FULL = 4096;
