@@ -1,0 +1,74 @@
+name: Silpi V5-fc local simulator A-B
+
+on:
+  push:
+    branches:
+      - test/v5-fc-baseline
+    paths:
+      - "experiments/v5-fc/**"
+      - ".github/workflows/v5-fc-local-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-simulator:
+    name: Official local simulator (20 seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: experiments/v5-fc
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Record source identity
+        run: |
+          mkdir -p artifacts
+          sha256sum controller.js | tee artifacts/controller.sha256
+          wc -l controller.js | tee artifacts/controller.lines
+          node --check controller.js
+
+      - name: Download official Battle Training SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --location \
+            https://api.battle.training/sdk/arena-sim.mjs \
+            --output arena-sim.mjs
+          curl --fail --show-error --location \
+            https://api.battle.training/sdk/local-test.mjs \
+            --output local-test.mjs
+          sha256sum arena-sim.mjs local-test.mjs | tee artifacts/sdk.sha256
+          node --check arena-sim.mjs
+          node --check local-test.mjs
+
+      - name: Run baseline and one-variable A-B matrix
+        run: |
+          set -o pipefail
+          python run_ab.py 2>&1 | tee artifacts/runner-console.log
+
+      - name: Upload raw console logs and source fingerprints
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silpi-v5-fc-test-${{ github.run_id }}
+          path: |
+            experiments/v5-fc/artifacts/
+            experiments/v5-fc/runs/
+            experiments/v5-fc/arena-sim.mjs
+            experiments/v5-fc/local-test.mjs
+          if-no-files-found: warn
+          retention-days: 30
