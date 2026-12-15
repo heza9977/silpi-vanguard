@@ -213,7 +213,7 @@ const report = [
   "",
   "## One-factor V2 change",
   "",
-  "V1 capture-first radius: 17 tiles. V2 capture-first radius: 24 tiles. No other tactical or draft logic is intentionally changed.",
+  "V2 changes ground steering obstacle validation only: V1 sampled one point at 1.15 tiles ahead; V2 requires both 0.8- and 1.6-tile lookahead samples to be passable. Other tactical and draft logic is unchanged.",
   "",
   "## Match results",
   ""
