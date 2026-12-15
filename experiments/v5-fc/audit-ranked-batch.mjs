@@ -76,8 +76,8 @@ for (const id of IDS) {
         replay_lines:lines.length,
         valid_json_lines:valid.length,
         invalid_json_lines:invalid,
-        tick_min:ticks.length?Math.min(...ticks):null,
-        tick_max:ticks.length?Math.max(...ticks):null,
+        tick_min:ticks.length?ticks.reduce((a,b)=>Math.min(a,b),Infinity):null,
+        tick_max:ticks.length?ticks.reduce((a,b)=>Math.max(a,b),-Infinity):null,
         event_types:Object.entries(typeCounts).sort((a,b)=>b[1]-a[1]).slice(0,30),
         common_event_keys:Object.entries(keyCounts).sort((a,b)=>b[1]-a[1]).slice(0,40),
         structurally_valid:lines.length>0 && invalid===0
