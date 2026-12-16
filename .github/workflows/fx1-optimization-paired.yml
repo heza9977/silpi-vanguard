@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       seeds:
-        description: "Deterministic seeds per opponent (start with 1; increase after runtime is known)"
+        description: "Deterministic seeds per opponent (10 deterministic seeds for an initial paired comparison)"
         required: true
-        default: "1"
+        default: "10"
         type: string
       rules:
         description: "Battle.Training ruleset"
@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 60
     env:
       RULES: ${{ github.event.inputs.rules || 's2' }}
-      SEEDS: ${{ github.event.inputs.seeds || '1' }}
+      SEEDS: ${{ github.event.inputs.seeds || '10' }}
     steps:
       - name: Checkout isolated optimization branch
         uses: actions/checkout@v4
