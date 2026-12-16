@@ -32,6 +32,9 @@ jobs:
     name: Baseline vs FX1 Optimization (local only)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      RULES: ${{ github.event.inputs.rules || 's2' }}
+      SEEDS: ${{ github.event.inputs.seeds || '1' }}
     steps:
       - name: Checkout isolated optimization branch
         uses: actions/checkout@v4
@@ -53,11 +56,11 @@ jobs:
 
       - name: Test root baseline
         run: |
-          node .bt-sdk/local-test.mjs controller.js --rules ${{ inputs.rules || 's2' }} --seeds ${{ inputs.seeds || '1' }} --vs brawler,holder,random,hunter --save results/baseline/
+          node .bt-sdk/local-test.mjs controller.js --rules "$RULES" --seeds "$SEEDS" --vs brawler,holder,random,hunter --save results/baseline/
 
       - name: Test FX1 optimization
         run: |
-          node .bt-sdk/local-test.mjs fx1-optimization/controller.js --rules ${{ inputs.rules || 's2' }} --seeds ${{ inputs.seeds || '1' }} --vs brawler,holder,random,hunter --save results/fx1-opt/
+          node .bt-sdk/local-test.mjs fx1-optimization/controller.js --rules "$RULES" --seeds "$SEEDS" --vs brawler,holder,random,hunter --save results/fx1-opt/
 
       - name: Upload paired test results
         if: always()
