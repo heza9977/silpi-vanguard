@@ -1,0 +1,72 @@
+name: FX1 V5 paired validation
+on:
+  push:
+    branches: [fx1/v5-confidence-lab]
+    paths: ['.github/workflows/fx1-v5.yml','fx1-v5-lab/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [nature, city, bridge]
+    env:
+      FAMILY: ${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Replay old maps and validate on new maps
+        run: |
+          set -euo pipefail
+          mkdir results
+          for n in arena-sim local-test; do curl -fsSL --retry 2 "https://api.battle.training/sdk/$n.mjs" -o "$n.mjs"; done
+          sha256sum -c <<'HASH'
+          e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
+          007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
+          HASH
+          cp fx1-v4-map-lab/controller.js v4.js
+          cp fx1-v5-lab/controller.js v5.js
+          sed 's/const ADAPT = true/const ADAPT = false/' v5.js > fixed.js
+          for offset in 500 5000; do
+            sed "s/(s \\* 2654435761)/((s + $offset) * 2654435761)/" local-test.mjs > test.mjs
+            grep -F "s + $offset" test.mjs
+            if [[ $offset == 500 ]]; then
+              variants="v5"; count=48
+            else
+              variants="v4 v5 fixed"; count=32
+            fi
+            for variant in $variants; do
+              node --check "$variant.js"
+              node test.mjs "./$variant.js" --rules s3 --family "$FAMILY" --seeds "$count" --vs brawler,holder,random,hunter > "results/$variant-$offset.log"
+              tail -4 "results/$variant-$offset.log"
+            done
+          done
+          python3 - <<'PY'
+          import re,pathlib,itertools
+          def load(name,count):
+              data=pathlib.Path('results/'+name+'.log').read_text()
+              rows=re.findall(r'(WIN|LOSS|DRAW)\s+vs\s+(\w+)\s+seed\s+(\d+)\s+side\s+(\d+)',data)
+              seeds={s for r,o,s,t in rows}
+              keys={(o,s,t) for r,o,s,t in rows}
+              assert len(seeds)==count and len(rows)==8*count
+              assert keys==set(itertools.product(['brawler','holder','random','hunter'],seeds,'01'))
+              return keys
+          prev=load('v5-500',48)
+          new=load('v4-5000',32)
+          assert new==load('v5-5000',32)==load('fixed-5000',32)
+          assert prev.isdisjoint(new)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v5-${{ matrix.family }}
+          path: results/
+          retention-days: 14
