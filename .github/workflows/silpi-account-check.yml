@@ -19,14 +19,14 @@ jobs:
           node <<'NODE'
           const crypto = require('node:crypto');
           const recipient = crypto.createPublicKey({
-            key: Buffer.from('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAzFideUQpiXM8dlioixRNuts61jH1YgKv7q2OuGZY4A144+autz81mXMncn98sivjWVdo0loOr8FC/jZmUmDdjFQ6FtUtWD5nAC5aafjrgYqmCjLr2DHMs/rlkfZDPWKWgUW3EXS3y9L0czRU3cMS0oLgKTYj+hu2JYJ8T7y3ef0oxSGAradOpRrsf42PzUyZOlxM+NFtGCPXK/zGl4I0pS0qbEbcmqEZuetkWCRSJRLqbwKVCE5OLBVYOnLnNrxubskh0VdfAdGDoe2A2fbDHW9kk+N7E7IdYJVO1tHqdnMaVXx9S5mJG+EBsPAwlgOGCoc18mX9oUvaL9joWwBmugOLm9XtSXwF/OLdQWWngZYY+GmEO+ppZxJLX576qmtBM1Ale3dIUBH47qXPhXjJwsnzeqrUfA9E6jf88aFA8T+lqv1YPf2f0oE2W/1bIMkaWeo0ST9Of6an0Lmm0nm86jxwVZYAGnou489FHVcLpJJQDsoDJUw0KVgc0XGYQsKHAgMBAAE=', 'base64'), type:'spki', format:'der'
+            key: Buffer.from('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAuNcSsU1n+Z4e1sX2FGUyPIq55Fyn8JEiPe1cvwkSDtRx1P8auzr9XxvwOcF8MATCyYhs7mtC7S469Yj+mRIvvUxxTyqMGnUpGpH9PMtsNzj1tT+l8yZjMPhQI6i36HA5uSa48WP3f85fAkhtsHejPx1R9uNe0niDdPH14xFPzGz50gJkDo7/RHdnIA+4MAPciPsnUEMe0F9FhHo+jVns07hDDgftIjC34iEE2NGZRKp0+L8csWBkb74bM36xND2ijhXGYObnU4YtPDWsV8/ZaVRbmpfMqvLi8jzZf+R1nXwYGrcrVt1IwJOMoW1ed3/qqTO4vDiig7HKLBUKzENROb+Azu1U7seEPiX01qzs+/puS4AGipjT0DVN5o7wTQulU2nCs9TrNmNLHiPF+oUi1wU8rrRiSZMZWXAGN6iVCOIgrtTLjEYU/1tVbJH69papAh/6RH9dQBKbX5SbAICy+4IrHfkmgVhQ/09QaHkldU1x91bRmlVQ1RIuSVBIHyvXAgMBAAE=', 'base64'), type:'spki', format:'der'
           });
           const fields = new Set(('bots bot name bot_name slug theater theaters versions version label '+
             'active active_version active_label version_label current_version current_label '+
             'ranked is_ranked ranked_enabled sparring is_sparring sparring_partner '+
             'practice practice_only training unranked benched status mode rank '+
             'ladders ladder enrolled enrolments enrollments armor sub air space '+
-            'active_versions latest_version active_by_theater').split(' '));
+            'active_versions version_active active_in active_for is_active active_theaters current_versions current_version_label active_version_label is_benched is_active_ranked is_sparring_partner sparring_only eligible is_ranked_enabled ladder_status ranked_status ranking public public_ladder in_ladder on_ladder listed is_listed enrolled_ladders ladder_slug latest_version active_by_theater').split(' '));
           function pick(x,depth=0) {
             if (depth>8) return null;
             if (Array.isArray(x)) return x.slice(0,100).map(v=>pick(v,depth+1));
@@ -48,7 +48,17 @@ jobs:
             const bots=data.bots ?? data.account?.bots ?? data.me?.bots ?? data.user?.bots;
             if(!bots || typeof bots!=='object') throw Error('schema');
             const list=Array.isArray(bots)?bots:Object.entries(bots).map(([name,v])=>({name,...v}));
-            const summary=JSON.stringify({count:list.length,bots:pick(list),versions:pick(data.versions)});
+            const inventory=[];
+            for(const bot of list.slice(0,10)){
+              const name=typeof bot==='string'?bot:bot.name;
+              if(!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) continue;
+              const res=await fetch('https://api.battle.training/api/bots/'+name,{
+                redirect:'error',signal:AbortSignal.timeout(12000),headers:{Accept:'application/json'}
+              });
+              const details=res.ok ? await res.json() : {};
+              inventory.push({name,http:res.status,...pick(details),account:pick(bot)});
+            }
+            const summary=JSON.stringify({count:list.length,bots:inventory});
             if(summary.includes(token)) throw Error('filter');
             const key=crypto.randomBytes(32),iv=crypto.randomBytes(12);
             const aes=crypto.createCipheriv('aes-256-gcm',key,iv);
