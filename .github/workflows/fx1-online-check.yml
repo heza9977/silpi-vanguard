@@ -1,0 +1,17 @@
+name: FX1 online compatibility check
+on:
+  push:
+    branches: [fx1/v5-confidence-lab]
+    paths: ['.github/workflows/fx1-online-check.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read public documentation and V6 status only
+        run: |
+          curl -fsSL https://api.battle.training/docs/controller-api.md -o api.md
+          grep -iE 'sparring|unranked|scrimmage|practice bot|ranked ladder|inactive version|per account|public bot' api.md | cut -c1-500 | head -25 || true
+          curl -fsSL https://api.battle.training/api/bots/silpi-vanguard | jq '{keys:keys,bot:.name,version:.version,active:.active_version,rank:.rank,sparring:.sparring} | with_entries(select(.key=="keys" or (.value|type)!="object"))'
+          curl -fsSL https://api.battle.training/api/rules?version=s3.0.1 | jq '{version,keys:keys}'
