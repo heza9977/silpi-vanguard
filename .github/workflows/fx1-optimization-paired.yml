@@ -1,0 +1,66 @@
+name: FX1 Optimization Paired Lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Deterministic seeds per opponent (start with 1; increase after runtime is known)"
+        required: true
+        default: "1"
+        type: string
+      rules:
+        description: "Battle.Training ruleset"
+        required: true
+        default: "s2"
+        type: choice
+        options:
+          - s2
+          - s3
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fx1-optimization-paired-lab
+  cancel-in-progress: false
+
+jobs:
+  paired-simulation:
+    name: Baseline vs FX1 Optimization (local only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout isolated optimization branch
+        uses: actions/checkout@v4
+        with:
+          ref: fx1/optimization-v1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download official Battle.Training simulator
+        run: |
+          mkdir -p .bt-sdk results/baseline results/fx1-opt
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+
+      - name: Test root baseline
+        run: |
+          node .bt-sdk/local-test.mjs controller.js --rules ${{ inputs.rules }} --seeds ${{ inputs.seeds }} --vs brawler,holder,random,hunter --save results/baseline/
+
+      - name: Test FX1 optimization
+        run: |
+          node .bt-sdk/local-test.mjs fx1-optimization/controller.js --rules ${{ inputs.rules }} --seeds ${{ inputs.seeds }} --vs brawler,holder,random,hunter --save results/fx1-opt/
+
+      - name: Upload paired test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fx1-optimization-paired-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
