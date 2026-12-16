@@ -1,0 +1,45 @@
+name: FX1 replay and map audit
+on:
+  push:
+    branches: [fx1/v5-2-validation]
+    paths: ['.github/workflows/fx1-replay-audit.yml']
+permissions: {}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: BATTLE_TRAINING_API_KEY
+    steps:
+      - name: Read simulator objective metadata
+        run: |
+          curl -fsSL https://api.battle.training/docs/controller-api.md -o api.md
+          grep -iE 'objectives|capture|hill|map.family|canMove|score per|win condition' api.md | cut -c1-230 | head -42 || true
+      - name: Measure mapped motion in validated unrated replays
+        env:
+          BT_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json,os,time,statistics
+          def get(url):
+              req=urllib.request.Request('https://api.battle.training/api/'+url,headers={'Authorization':'Bearer '+os.environ['BT_KEY']})
+              return urllib.request.urlopen(req,timeout=25).read()
+          out=[]
+          for mid in ["scr_e3f93e2ed333","scr_7598ad483c8e","scr_52f1f5eab7a3","scr_8e0df5e0d8de","scr_ee6eade9c272","scr_e670a5ed92cd","scr_298ca85f441c","scr_99a16491db22","scr_723397d8ff19","scr_e042ff5d0875"]:
+              m=json.loads(get('matches/'+mid))
+              assert m['unrated'] and m['a']['bot']=='silpi-v5fc2-preflight' and m['a']['version']=='fx1-fixed-49928513605'
+              for g in m['games']:
+                  rep=[json.loads(l) for l in get('replays/'+mid+'.jsonl?game='+str(g['g'])).splitlines() if l]
+                  h=rep[0]
+                  assert h['seed']==m['seed'] and rep[-1]['type']=='result'
+                  j=next(i for i,v in enumerate(h['bots']) if v['name']==m['a']['bot'])
+                  o=[l['o'][j] for l in rep[1:-1] if l['type']=='tick' and l['o'][j]]
+                  def group(xs):
+                      orders=[p for tick in xs for p in tick]
+                      n=max(1,len(orders))
+                      return [round(sum(abs(p.get('steer',0))==65536 for p in orders)/n,4),round(sum(p.get('throttle',0)<0 for p in orders)/n,4),round(sum(p.get('throttle',0)==0 for p in orders)/n,4)]
+                  row=[mid,g['g'],m['b']['bot'],m['seed'],g['winner'],g['reason'],g['ticks'],*group(o[:300]),*group(o),g['score'],j]
+                  print('REPLAY',json.dumps(row),flush=True)
+                  out.append(row)
+                  time.sleep(0.5)
+          assert len(out)==20
+          PY
