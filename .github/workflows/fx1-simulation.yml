@@ -1,0 +1,79 @@
+name: FX1 simulation lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Number of deterministic seeds per opponent and map family"
+        required: true
+        default: "20"
+      rules:
+        description: "Battle.Training ruleset"
+        required: true
+        type: choice
+        options:
+          - s3
+          - s2
+        default: s3
+  pull_request:
+    branches:
+      - main
+      - "fx1/**"
+    paths:
+      - "controller.js"
+      - "fx1/**"
+      - "docs/**"
+      - ".github/workflows/fx1-simulation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fx1-simulation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-simulation:
+    name: Official local simulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download official Battle.Training SDK
+        run: |
+          mkdir -p .bt-sdk results
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+
+      - name: Run Season 3 baseline against house styles
+        if: inputs.rules == 's3' || github.event_name == 'pull_request'
+        run: |
+          node .bt-sdk/local-test.mjs controller.js --rules s3 --seeds ${{ inputs.seeds || '20' }} --vs brawler,holder,random,hunter --save results/replays-s3/
+
+      - name: Run Season 2 baseline against house styles
+        if: inputs.rules == 's2'
+        run: |
+          node .bt-sdk/local-test.mjs controller.js --rules s2 --seeds ${{ inputs.seeds || '20' }} --vs brawler,holder,random,hunter --save results/replays-s2/
+
+      - name: Profile runtime
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          node .bt-sdk/local-test.mjs controller.js --rules ${{ inputs.rules }} --profile --seeds 5 --vs brawler,hunter | tee results/runtime-profile.txt
+
+      - name: Upload simulation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fx1-simulation-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
