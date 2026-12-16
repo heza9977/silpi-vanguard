@@ -53,11 +53,11 @@ jobs:
 
       - name: Test root baseline
         run: |
-          node .bt-sdk/local-test.mjs controller.js --rules ${{ inputs.rules }} --seeds ${{ inputs.seeds }} --vs brawler,holder,random,hunter --save results/baseline/
+          node .bt-sdk/local-test.mjs controller.js --rules ${{ inputs.rules || 's2' }} --seeds ${{ inputs.seeds || '1' }} --vs brawler,holder,random,hunter --save results/baseline/
 
       - name: Test FX1 optimization
         run: |
-          node .bt-sdk/local-test.mjs fx1-optimization/controller.js --rules ${{ inputs.rules }} --seeds ${{ inputs.seeds }} --vs brawler,holder,random,hunter --save results/fx1-opt/
+          node .bt-sdk/local-test.mjs fx1-optimization/controller.js --rules ${{ inputs.rules || 's2' }} --seeds ${{ inputs.seeds || '1' }} --vs brawler,holder,random,hunter --save results/fx1-opt/
 
       - name: Upload paired test results
         if: always()
