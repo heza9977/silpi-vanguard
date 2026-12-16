@@ -1,0 +1,25 @@
+name: FX1 SDK validation
+on:
+  push:
+    branches: [fx1/v4-map-lab]
+    paths: ['.github/workflows/fx1-sdk-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          for n in arena-sim local-test; do curl -fsSL --retry 2 "https://api.battle.training/sdk/$n.mjs" -o "$n.mjs"; done
+          sha256sum *.mjs
+          grep -nE 'family|2654435761|seed =|seed of|s3.0.1|--rules' local-test.mjs | cut -c1-220
+          for family in nature city bridge; do
+            node local-test.mjs fx1-evolution-v2/controller.js --rules s3.0.1 --family "$family" --seeds 1 --vs holder || echo "unsupported $family"
+          done
