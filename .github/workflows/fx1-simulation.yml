@@ -14,7 +14,7 @@ on:
         options:
           - s3
           - s2
-        default: s3
+        default: s2
   pull_request:
     branches:
       - main
@@ -54,12 +54,12 @@ jobs:
           test -s .bt-sdk/arena-sim.mjs
           test -s .bt-sdk/local-test.mjs
 
-      - name: Run Season 3 baseline against house styles
+      - name: Run Season 3 FX1 candidate against house styles
         if: inputs.rules == 's3' || github.event_name == 'pull_request'
         run: |
-          node .bt-sdk/local-test.mjs controller.js --rules s3 --seeds ${{ inputs.seeds || '20' }} --vs brawler,holder,random,hunter --save results/replays-s3/
+          node .bt-sdk/local-test.mjs fx1/controller.js --rules s3 --seeds ${{ inputs.seeds || '20' }} --vs brawler,holder,random,hunter --save results/replays-s3/
 
-      - name: Run Season 2 baseline against house styles
+      - name: Run Season 2 FX1 candidate against house styles
         if: inputs.rules == 's2'
         run: |
           node .bt-sdk/local-test.mjs controller.js --rules s2 --seeds ${{ inputs.seeds || '20' }} --vs brawler,holder,random,hunter --save results/replays-s2/
