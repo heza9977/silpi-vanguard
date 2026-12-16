@@ -54,6 +54,7 @@ function buildField(goal) {
     }
     heapNode[i]=node;heapCost[i]=cost;
   };
+  let poppedCost=0;
   const pop=()=>{
     const node=heapNode[0],cost=heapCost[0];
     const lastNode=heapNode.pop(),lastCost=heapCost.pop();
@@ -69,7 +70,8 @@ function buildField(goal) {
       }
       heapNode[i]=lastNode;heapCost[i]=lastCost;
     }
-    return [node,cost];
+    poppedCost=cost;
+    return node;
   };
   const relax=(j,cost)=>{
     const speed=rules.terrainSpeed[map.terrain[j]]||0;
@@ -79,7 +81,7 @@ function buildField(goal) {
   };
   const start=gy*map.width+gx;d[start]=0;push(start,0);
   while(heapNode.length){
-    const [i,cost]=pop();
+    const i=pop(),cost=poppedCost;
     if(cost!==d[i])continue;
     const x=i%map.width,y=Math.floor(i/map.width);
     if(x>0)relax(i-1,cost);
