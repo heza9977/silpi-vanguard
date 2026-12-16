@@ -1,6 +1,9 @@
 name: FX1 Optimization Paired Lab
 
 on:
+  push:
+    branches:
+      - fx1/optimization-v1
   workflow_dispatch:
     inputs:
       seeds:
