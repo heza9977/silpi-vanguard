@@ -13,7 +13,7 @@ const dist = (a,b,c,d) => Math.hypot(c-a,d-b);
 const angle = (a,b,c,d) => Math.round(Math.atan2(d-b,c-a)*FULL/(2*Math.PI)) & (FULL-1);
 const diff = (a,b) => { const d=(b-a)&(FULL-1); return d>FULL/2 ? d-FULL : d; };
 
-let rules, map, side, COS, SIN, canMove = false;
+let rules, map, side, COS, SIN, canMove = false, tickCounter = 0;
 let objectives = [], roleGoals = {}, fields = {};
 
 function tile(x,y) { return [Math.floor(x/FP), Math.floor(y/FP)]; }
@@ -173,7 +173,8 @@ globalThis.controller={
     canMove=o.canMove;
     // Refresh role assignment periodically from observed state, without
     // retaining stale objective coordinates or relying on hidden state.
-    if(o.tick%40===0)assignGoals(o.units||[]);
+    tickCounter++;
+    if(tickCounter%40===0)assignGoals(o.units||[]);
     const orders=[];
     for(const u of o.units||[]){
       if(!u.alive)continue;
