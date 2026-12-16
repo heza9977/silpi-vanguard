@@ -19,21 +19,30 @@ jobs:
         with:
           persist-credentials: false
           ref: 3eacac98bde033dac6b4a4787a41c548c12054c5
-      - name: Check isolation, verify fixed source, run unrated pairs
+      - name: Check active practice version and collect unrated results
         env:
           BT_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
         run: |
           node <<'NODE'
           const fs=require('node:fs'), crypto=require('node:crypto');
-          const bot='silpi-v5fc2-preflight', prod='silpi-vanguard', version='fx1-fixed-'+process.env.GITHUB_RUN_ID;
+          const bot='silpi-v5fc2-preflight', prod='silpi-vanguard', version='fx1-fixed-49928513605';
           const token=process.env.BT_KEY;
           const wait=ms=>new Promise(r=>setTimeout(r,ms));
           function check(ok,msg){if(!ok)throw new Error(msg);}
-          async function request(path,body){
-            check(!body||path==='/api/bots/'+bot+'/versions'||(path==='/api/scrimmage'&&body.bot===bot),'write guard');
+          async function request(path,body,retry=0){
+            check(!body||(path==='/api/scrimmage'&&body.bot===bot),'write guard');
             const r=await fetch('https://api.battle.training'+path,{method:body?'POST':'GET',
               headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
               body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(90000)});
+            if(r.status===429){
+              const hint=await r.json().catch(()=>({}));
+              const seconds=Number(r.headers.get('retry-after')||hint.retry_after||0);
+              const daily=/day|daily|quota/i.test(JSON.stringify(hint));
+              if(daily||retry>=2||seconds>180)throw Error('rate limit reached '+(daily?'daily':'cooldown'));
+              console.log('Waiting for rate limit',Math.max(65,seconds+2));
+              await wait(1000*Math.max(65,seconds+2));
+              return request(path,body,retry+1);
+            }
             if(!r.ok)throw Error('HTTP '+r.status+' on '+path.split('/')[2]);
             return r.json();
           }
@@ -49,42 +58,45 @@ jobs:
             check(token,'no key');
             const me=await request('/api/me'),owned=me.bots||me.account?.bots||[];
             check([prod,bot].every(name=>owned.some(b=>b.name===name&&b.theater==='armor')),'ownership');
-            await verify('preflight-49521851995-a1');
-            const source=fs.readFileSync('fx1-v5-fixed/controller.js','utf8').trimEnd()+'\n';
-            check(crypto.createHash('sha256').update(source).digest('hex')==='b855e406a3f274d2ff0cf1ed5172630500ab4daa5d708a8d2a3799d66ac0bd87','source changed');
-            const up=await request('/api/bots/'+bot+'/versions',{label:version,source,notes:'Isolated FX1 V5 Fixed unrated evaluation only'});
             await verify(version);
-            check(up.active===true&&up.smoke?.stage==='match','smoke failed');
-            console.log('RULES',up.smoke.rules_version);
-            for(const name of ['nature','city','bridge']){
-              const m=up.smoke.maps?.[name];
-              check(m&&m.survived&&m.timeouts===0&&m.failures===0&&m.exceptions===0,'smoke '+name);
-              console.log('SMOKE',name,m.budgetMaxPerTick);
+            let submitted=0,finished=0;
+            async function result(id,seed,vs){
+              const m=await request('/api/matches/'+id);
+              if(m.status!=='done'){
+                check(!['failed','error'].includes(m.status),'failed '+id);
+                return false;
+              }
+              check(m.unrated===true&&m.a.bot===bot&&m.a.version===version&&m.b.bot===vs&&m.seed===seed,'identity '+id);
+              console.log('MATCH',JSON.stringify({id,vs,seed,opponent:m.b.version,rules:m.rules_version,results:m.games.map(g=>[g.winner,g.reason,g.ticks]),faults:m.stats?.[0]?.sandbox?.failures}));
+              finished++;
+              return true;
             }
             const pending=new Map();
+            const prior=['scr_e3f93e2ed333','scr_7598ad483c8e'];
             for(const [i,vs] of ['hiii','jarvis-vanguard','musetank','hii-lab','ephemeral-falconer'].entries()){
               for(let s=0;s<2;s++){
                 const seed=1601202601+2*i+s+(2*i+s>=5?5:0);
-                const res=await request('/api/scrimmage',{bot,version,vs,seed,games:2,theater:'armor'});
-                check(/^scr_[a-zA-Z0-9_-]+$/.test(res.match_id),'match id');
-                pending.set(res.match_id,{seed,vs});
-                console.log('QUEUED',res.match_id,vs,seed);
-                await wait(13500);
+                let id=prior[2*i+s];
+                if(!id){
+                  if(submitted)await wait(32000);
+                  const res=await request('/api/scrimmage',{bot,version,vs,seed,games:2,theater:'armor'});
+                  id=res.match_id;
+                  check(/^scr_[a-zA-Z0-9_-]+$/.test(id),'match id');
+                  console.log('QUEUED',id,vs,seed);
+                  submitted++;
+                }
+                pending.set(id,{seed,vs});
+                for(const [key,p] of pending){
+                  if(await result(key,p.seed,p.vs))pending.delete(key);
+                }
               }
             }
-            for(let k=0;k<90&&pending.size;k++){
-              for(const [id,{seed,vs}] of pending){
-                const m=await request('/api/matches/'+id);
-                if(m.status==='failed'||m.status==='error'){console.log('FAILED',id);pending.delete(id);continue;}
-                if(m.status!=='done')continue;
-                check(m.unrated===true&&m.a.bot===bot&&m.a.version===version&&m.b.bot===vs&&m.seed===seed,'identity');
-                console.log('MATCH',JSON.stringify({id,vs,seed,opponent:m.b.version,rules:m.rules_version,results:m.games.map(g=>[g.winner,g.reason,g.ticks]),faults:m.stats?.[0]?.sandbox?.failures}));
-                pending.delete(id);
-              }
-              if(pending.size)await wait(10000);
+            for(let i=0;pending.size&&i<60;i++){
+              await wait(15000);
+              for(const [key,p] of pending)if(await result(key,p.seed,p.vs))pending.delete(key);
             }
             await verify(version);
-            check(!pending.size,'still queued');
+            check(finished===10,'incomplete');
           }
           main().catch(e=>{console.error('CHECK STOP',e.message.replaceAll(token||'_','***').slice(0,100));process.exitCode=1;});
           NODE
