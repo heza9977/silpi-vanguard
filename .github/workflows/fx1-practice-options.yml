@@ -1,0 +1,16 @@
+name: Inspect public practice options
+on:
+  push:
+    branches: [fx1/v5-confidence-lab]
+    paths: ['.github/workflows/fx1-practice-options.yml']
+permissions: {}
+jobs:
+  info:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl -fsSL https://api.battle.training/docs/controller-api.md | grep -A12 -F '**Unrated scrimmage.**'
+          curl -fsSL https://api.battle.training/api/bots/silpi-vanguard | jq '{versions:[.versions[]|{label,active,theater}],ladders:[.ladders[]|{ladder,rank}]}'
+          curl -fsSL https://api.battle.training/api/rules?version=s3.0.1 | jq '.rules.version'
+          curl -fsSL https://api.battle.training/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | sed -n -e 's/^data: //p' -e '/^{/p' | jq -c '.result.tools[] | select(.name=="create_bot" or .name=="upload_version" or .name=="scrimmage") | {name,description,fields:(.inputSchema.properties|keys)}'
