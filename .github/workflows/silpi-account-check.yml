@@ -1,0 +1,64 @@
+name: SILPI private account check
+on:
+  push:
+    branches: [fx1/v5-confidence-lab]
+    paths: ['.github/workflows/silpi-account-check.yml']
+permissions: {}
+jobs:
+  account:
+    if: github.repository == 'heza9977/silpi-vanguard' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: BATTLE_TRAINING_API_KEY
+    steps:
+      - name: Read bot inventory only and encrypt the filtered result for this check
+        shell: bash
+        env:
+          BT_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+        run: |
+          node <<'NODE'
+          const crypto = require('node:crypto');
+          const recipient = crypto.createPublicKey({
+            key: Buffer.from('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAzFideUQpiXM8dlioixRNuts61jH1YgKv7q2OuGZY4A144+autz81mXMncn98sivjWVdo0loOr8FC/jZmUmDdjFQ6FtUtWD5nAC5aafjrgYqmCjLr2DHMs/rlkfZDPWKWgUW3EXS3y9L0czRU3cMS0oLgKTYj+hu2JYJ8T7y3ef0oxSGAradOpRrsf42PzUyZOlxM+NFtGCPXK/zGl4I0pS0qbEbcmqEZuetkWCRSJRLqbwKVCE5OLBVYOnLnNrxubskh0VdfAdGDoe2A2fbDHW9kk+N7E7IdYJVO1tHqdnMaVXx9S5mJG+EBsPAwlgOGCoc18mX9oUvaL9joWwBmugOLm9XtSXwF/OLdQWWngZYY+GmEO+ppZxJLX576qmtBM1Ale3dIUBH47qXPhXjJwsnzeqrUfA9E6jf88aFA8T+lqv1YPf2f0oE2W/1bIMkaWeo0ST9Of6an0Lmm0nm86jxwVZYAGnou489FHVcLpJJQDsoDJUw0KVgc0XGYQsKHAgMBAAE=', 'base64'), type:'spki', format:'der'
+          });
+          const fields = new Set(('bots bot name bot_name slug theater theaters versions version label '+
+            'active active_version active_label version_label current_version current_label '+
+            'ranked is_ranked ranked_enabled sparring is_sparring sparring_partner '+
+            'practice practice_only training unranked benched status mode rank '+
+            'ladders ladder enrolled enrolments enrollments armor sub air space '+
+            'active_versions latest_version active_by_theater').split(' '));
+          function pick(x,depth=0) {
+            if (depth>8) return null;
+            if (Array.isArray(x)) return x.slice(0,100).map(v=>pick(v,depth+1));
+            if (x && typeof x==='object') return Object.fromEntries(
+              Object.entries(x).filter(([k])=>fields.has(k)).map(([k,v])=>[k,pick(v,depth+1)]));
+            if (typeof x==='string') return /^[\w. @:/+-]{1,80}$/.test(x) ? x : null;
+            return x;
+          }
+          async function check() {
+            const token = process.env.BT_KEY;
+            if(!token) throw Error('missing');
+            const r = await fetch('https://api.battle.training/api/me',{
+              method:'GET', headers:{Authorization:'Bearer '+token,Accept:'application/json'},
+              redirect:'error',signal:AbortSignal.timeout(25000)
+            });
+            console.log('Account check HTTP '+r.status);
+            if(!r.ok) throw Error('status');
+            const data=await r.json();
+            const bots=data.bots ?? data.account?.bots ?? data.me?.bots ?? data.user?.bots;
+            if(!bots || typeof bots!=='object') throw Error('schema');
+            const list=Array.isArray(bots)?bots:Object.entries(bots).map(([name,v])=>({name,...v}));
+            const summary=JSON.stringify({count:list.length,bots:pick(list),versions:pick(data.versions)});
+            if(summary.includes(token)) throw Error('filter');
+            const key=crypto.randomBytes(32),iv=crypto.randomBytes(12);
+            const aes=crypto.createCipheriv('aes-256-gcm',key,iv);
+            const payload=Buffer.concat([aes.update(summary,'utf8'),aes.final()]);
+            const wrapped=crypto.publicEncrypt({key:recipient,oaepHash:'sha256'},key);
+            const sealed=Buffer.concat([wrapped,iv,aes.getAuthTag(),payload]).toString('base64');
+            for(const part of sealed.match(/.{1,1800}/g)) console.log('SEALED_BT '+part);
+          }
+          check().catch(e=>{
+            console.error(['missing','schema','status','filter'].includes(e.message)?e.message:'request failed');
+            process.exitCode=1;
+          });
+          NODE
