@@ -1,0 +1,56 @@
+name: FX1 Evolution V2 local comparison
+on:
+  push:
+    branches: [fx1/evolution-v2-sim]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        rules: [s2, s3]
+    env:
+      RULES: ${{ matrix.rules }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Local simulator only
+        run: |
+          set -euo pipefail
+          mkdir results
+          for name in arena-sim local-test; do
+            curl -fsSL --retry 3 "https://api.battle.training/sdk/$name.mjs" -o "$name.mjs"
+          done
+          sha256sum *.mjs
+          grep -E 's2|s3|--rules' local-test.mjs | cut -c1-150 | head -12 || true
+          for version in . fx1-optimization fx1-evolution-v2; do
+            label=$version
+            if [[ $version == . ]]; then label=baseline; fi
+            node --check "$version/controller.js"
+            node local-test.mjs "$version/controller.js" --rules "$RULES" --seeds 13 --vs brawler,holder,random,hunter --save "results/$label/" | tee "results/$label.log"
+          done
+          python3 - <<'PY'
+          import re, pathlib, collections
+          keys=None
+          for label in ['baseline','fx1-optimization','fx1-evolution-v2']:
+              log=pathlib.Path('results/'+label+'.log').read_text()
+              rows=re.findall(r'(WIN|LOSS|DRAW)\s+vs\s+(\w+)\s+seed\s+(\d+)\s+side\s+(\d+)',log)
+              ids={(o,s,t) for r,o,s,t in rows}
+              assert len(ids)==len(rows)==104 and (keys is None or ids==keys)
+              keys=ids
+              print('PAIRED',label,collections.Counter((o,r) for r,o,s,t in rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-${{ matrix.rules }}
+          path: results/
+          retention-days: 7
