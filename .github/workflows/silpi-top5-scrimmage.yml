@@ -1,0 +1,119 @@
+name: SILPI Top 5 Unrated Scrimmage
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fx1/optimization-v1
+    paths:
+      - ".github/workflows/silpi-top5-scrimmage.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: silpi-top5-unrated-scrimmage
+  cancel-in-progress: false
+
+jobs:
+  scrimmage:
+    name: FX1 Optimization vs current top-five targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      BATTLE_TRAINING_API_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+      BOT_NAME: silpi-vanguard
+    steps:
+      - name: Checkout isolated FX1 branch
+        uses: actions/checkout@v4
+        with:
+          ref: fx1/optimization-v1
+
+      - name: Verify secret is available without exposing it
+        shell: bash
+        run: |
+          if [ -z "$BATTLE_TRAINING_API_KEY" ]; then
+            echo "::error::BATTLE_TRAINING_API_KEY secret is unavailable to this workflow."
+            exit 1
+          fi
+          echo "Battle.Training credential is present."
+
+      - name: Run 10 unrated paired scrimmage sets against ladder ranks 1-5
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/top5
+          command -v jq >/dev/null
+
+          # Snapshot of the public Armor ladder checked for this run.
+          targets=("hiii" "jarvis-vanguard" "musetank" "hii-lab" "ephemeral-falconer")
+          ranks=("1" "2" "3" "4" "5")
+          seeds=(1601202601 1601202602 1601202603 1601202604 1601202605 1601202611 1601202612 1601202613 1601202614 1601202615)
+
+          printf 'rank,opponent,seed,match_id,status\n' > results/top5/summary.csv
+          index=0
+          for i in 0 1 2 3 4; do
+            for attempt in 1 2; do
+              opponent="${targets[$i]}"
+              rank="${ranks[$i]}"
+              seed="${seeds[$index]}"
+              body="$(jq -nc --arg bot "$BOT_NAME" --arg vs "$opponent" --argjson seed "$seed" '{bot:$bot,vs:$vs,seed:$seed,theater:"armor"}')"
+
+              echo "Submitting unrated set: rank $rank / $opponent / seed $seed"
+              response="$(curl --fail --silent --show-error --retry 2 --retry-delay 2 \
+                -X POST "https://api.battle.training/api/scrimmage" \
+                -H "Authorization: Bearer $BATTLE_TRAINING_API_KEY" \
+                -H "Content-Type: application/json" \
+                -d "$body")"
+
+              match_id="$(printf '%s' "$response" | jq -er '.match_id')"
+              printf '%s\n' "$response" > "results/top5/${rank}-${opponent}-${attempt}-submit.json"
+
+              status="unknown"
+              for poll in $(seq 1 90); do
+                match_json="$(curl --fail --silent --show-error \
+                  -H "Authorization: Bearer $BATTLE_TRAINING_API_KEY" \
+                  "https://api.battle.training/api/matches/$match_id")"
+                printf '%s\n' "$match_json" > "results/top5/${rank}-${opponent}-${attempt}-match.json"
+                status="$(printf '%s' "$match_json" | jq -r '.status // "unknown"')"
+                if [ "$status" = "done" ]; then
+                  break
+                fi
+                if [ "$status" = "failed" ] || [ "$status" = "error" ]; then
+                  echo "::error::Scrimmage $match_id ended with status $status"
+                  break
+                fi
+                sleep 2
+              done
+
+              printf '%s,%s,%s,%s,%s\n' "$rank" "$opponent" "$seed" "$match_id" "$status" >> results/top5/summary.csv
+
+              if [ "$status" != "done" ]; then
+                echo "::error::Scrimmage $match_id did not finish successfully."
+                exit 1
+              fi
+
+              for game in 1 2; do
+                curl --fail --silent --show-error --retry 2 --retry-delay 2 \
+                  -H "Authorization: Bearer $BATTLE_TRAINING_API_KEY" \
+                  "https://api.battle.training/api/replays/$match_id.jsonl?game=$game" \
+                  -o "results/top5/${rank}-${opponent}-${attempt}-game-$game.jsonl"
+              done
+
+              index=$((index+1))
+              # Scrimmage API limit: five submissions per minute.
+              sleep 13
+            done
+          done
+
+          echo "All 10 unrated scrimmage sets completed."
+          cat results/top5/summary.csv
+
+      - name: Upload match details and replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silpi-top5-scrimmage-${{ github.run_id }}
+          path: results/top5/
+          if-no-files-found: warn
+          retention-days: 14
