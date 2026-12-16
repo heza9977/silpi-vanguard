@@ -1,0 +1,52 @@
+name: FX1 V4 matched map lab
+on:
+  push:
+    branches: [fx1/v4-map-lab]
+    paths: ['.github/workflows/fx1-v4-map.yml','fx1-v4-map-lab/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [nature, city, bridge]
+    env:
+      FAMILY: ${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare three local variants on matched seeds
+        run: |
+          set -euo pipefail
+          mkdir results
+          for n in arena-sim local-test; do curl -fsSL --retry 2 "https://api.battle.training/sdk/$n.mjs" -o "$n.mjs"; done
+          sha256sum -c <<'HASH'
+          e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
+          007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
+          HASH
+          # Offset the seed sequence only, leaving engine and scoring untouched.
+          sed 's/(s \* 2654435761)/((s + 500) * 2654435761)/' local-test.mjs > test.mjs
+          grep -F 's + 500' test.mjs
+          cp fx1-evolution-v2/controller.js v2.js
+          cp fx1-v4-map-lab/controller.js route.js
+          sed -e 's/const ROUTE = true/const ROUTE = false/' -e 's/const NEAR = false/const NEAR = true/' route.js > near.js
+          for variant in v2 route near; do
+            node --check "$variant.js"
+            node test.mjs "./$variant.js" --rules s3 --family "$FAMILY" --seeds 48 --vs brawler,holder,random,hunter > "results/$variant.log"
+            tail -4 "results/$variant.log"
+          done
+          python3 fx1-v4-map-lab/score.py "$FAMILY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matched-${{ matrix.family }}
+          path: results/
+          retention-days: 14
