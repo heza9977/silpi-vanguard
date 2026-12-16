@@ -53,21 +53,28 @@ jobs:
               opponent="${targets[$i]}"
               rank="${ranks[$i]}"
               seed="${seeds[$index]}"
+              # Run 3 resumes the interrupted second run without duplicating completed sets.
+              index=$((index+1))
+              if [ "$GITHUB_RUN_NUMBER" = 3 ] && [ "$index" -le 8 ]; then continue; fi
               body="$(jq -nc --arg bot "$BOT_NAME" --arg vs "$opponent" --argjson seed "$seed" '{bot:$bot,vs:$vs,seed:$seed,theater:"armor"}')"
 
-              echo "Submitting unrated set: rank $rank / $opponent / seed $seed"
-              response="$(curl --fail --silent --show-error --retry 2 --retry-delay 2 \
-                -X POST "https://api.battle.training/api/scrimmage" \
-                -H "Authorization: Bearer $BATTLE_TRAINING_API_KEY" \
-                -H "Content-Type: application/json" \
-                -d "$body")"
-
-              match_id="$(printf '%s' "$response" | jq -er '.match_id')"
-              printf '%s\n' "$response" > "results/top5/${rank}-${opponent}-${attempt}-submit.json"
-
+              echo "Processing unrated set: rank $rank / $opponent / seed $seed"
+              if [ "$GITHUB_RUN_NUMBER" = 3 ] && [ "$seed" = 1601202614 ]; then
+                match_id=scr_7e1c45ea778d
+              else
+                response="$(curl --fail --silent --show-error \
+                  -X POST "https://api.battle.training/api/scrimmage" \
+                  -H "Authorization: Bearer $BATTLE_TRAINING_API_KEY" \
+                  -H "Content-Type: application/json" \
+                  -d "$body")"
+  
+                match_id="$(printf '%s' "$response" | jq -er '.match_id')"
+                printf '%s\n' "$response" > "results/top5/${rank}-${opponent}-${attempt}-submit.json"
+              fi
+              [[ "$match_id" =~ ^scr_[a-zA-Z0-9_-]+$ ]] || exit 1
               status="unknown"
-              for poll in $(seq 1 90); do
-                match_json="$(curl --fail --silent --show-error \
+              for poll in $(seq 1 240); do
+                match_json="$(curl --max-time 20 --retry 2 --fail --silent --show-error \
                   -H "Authorization: Bearer $BATTLE_TRAINING_API_KEY" \
                   "https://api.battle.training/api/matches/$match_id")"
                 printf '%s\n' "$match_json" > "results/top5/${rank}-${opponent}-${attempt}-match.json"
@@ -96,7 +103,6 @@ jobs:
                   -o "results/top5/${rank}-${opponent}-${attempt}-game-$game.jsonl"
               done
 
-              index=$((index+1))
               # Scrimmage API limit: five submissions per minute.
               sleep 13
             done
