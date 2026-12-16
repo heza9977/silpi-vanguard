@@ -1,0 +1,67 @@
+name: FX1 Simulation Lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      fx1_ref:
+        description: "FX1 experiment branch to test"
+        required: true
+        default: "fx1/experiment-baseline"
+        type: string
+      seeds:
+        description: "Deterministic seeds per opponent"
+        required: true
+        default: "20"
+        type: string
+      rules:
+        description: "Battle.Training ruleset"
+        required: true
+        type: choice
+        options:
+          - s2
+          - s3
+        default: s2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fx1-simulation-${{ inputs.fx1_ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulate-fx1:
+    name: Test FX1 candidate (no ranked deployment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout approved FX1 experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.fx1_ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download official Battle.Training simulator
+        run: |
+          mkdir -p .bt-sdk results
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+
+      - name: Run FX1 against official house styles
+        run: |
+          node .bt-sdk/local-test.mjs fx1/controller.js --rules ${{ inputs.rules }} --seeds ${{ inputs.seeds }} --vs brawler,holder,random,hunter --save results/
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fx1-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
