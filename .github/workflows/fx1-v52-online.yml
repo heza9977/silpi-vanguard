@@ -1,0 +1,112 @@
+name: FX1 V5.2 isolated unrated test
+on:
+  push:
+    branches: [fx1/v5-2-validation]
+    paths: ['.github/workflows/fx1-v52-online.yml']
+permissions:
+  contents: read
+concurrency:
+  group: silpi-unrated-preflight
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'heza9977/silpi-vanguard' && github.run_attempt == 1
+    environment: BATTLE_TRAINING_API_KEY
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 6197cae1f0dedf9584294cc4d17594354fbdf4a5
+      - name: Check isolation, verify V5.2 source, run unrated pairs
+        env:
+          BT_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), crypto=require('node:crypto');
+          const bot='silpi-v5fc2-preflight', prod='silpi-vanguard', version='fx1-v52-'+process.env.GITHUB_RUN_ID;
+          const token=process.env.BT_KEY;
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          function check(ok,msg){if(!ok)throw new Error(msg);}
+          async function request(path,body,retry=0){
+            check(!body||path==='/api/bots/'+bot+'/versions'||(path==='/api/scrimmage'&&body.bot===bot),'write guard');
+            const r=await fetch('https://api.battle.training'+path,{method:body?'POST':'GET',
+              headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(90000)});
+            if(r.status===429){
+              const hint=await r.json().catch(()=>({}));
+              const seconds=Number(r.headers.get('retry-after')||hint.retry_after||0);
+              const daily=/day|daily|quota/i.test(JSON.stringify(hint));
+              if(daily||retry>=2||seconds>180)throw Error('rate limit reached '+(daily?'daily':'cooldown'));
+              console.log('Waiting for rate limit',Math.max(65,seconds+2));
+              await wait(1000*Math.max(65,seconds+2));
+              return request(path,body,retry+1);
+            }
+            if(!r.ok)throw Error('HTTP '+r.status+' on '+path.split('/')[2]);
+            return r.json();
+          }
+          async function verify(label) {
+            const p=await request('/api/bots/'+prod),b=await request('/api/bots/'+bot);
+            check(p.name===prod&&p.theaters?.armor?.version==='v6','production changed');
+            check(b.name===bot&&b.theater==='armor'&&Array.isArray(b.ladders)&&!b.ladders.length&&
+              b.theaters&&Object.keys(b.theaters).length===0,'practice bot isolation unconfirmed');
+            check(b.versions.some(v=>v.label===label&&v.active===true),'unexpected practice version');
+            console.log('VERIFIED V6 active, practice off ladder',label);
+          }
+          async function main(){
+            check(token,'no key');
+            const me=await request('/api/me'),owned=me.bots||me.account?.bots||[];
+            check([prod,bot].every(name=>owned.some(b=>b.name===name&&b.theater==='armor')),'ownership');
+            await verify('fx1-fixed-49928513605');
+            const source=fs.readFileSync('fx1-v5-2/controller.js','utf8').trimEnd()+'\n';
+            check(crypto.createHash('sha256').update(source).digest('hex')==='48e96e15c74d2d279f0e9c2dcad4fab3b70f146f67987c423f4b7e248ebd3fac','source changed');
+            const up=await request('/api/bots/'+bot+'/versions',{label:version,source,notes:'Isolated FX1 V5.2 unrated evaluation only'});
+            await verify(version);
+            check(up.active===true&&up.smoke?.stage==='match','smoke failed');
+            console.log('RULES',up.smoke.rules_version);
+            for(const name of ['nature','city','bridge']){
+              const m=up.smoke.maps?.[name];
+              check(m&&m.survived&&m.timeouts===0&&m.failures===0&&m.exceptions===0,'smoke '+name);
+              console.log('SMOKE',name,m.budgetMaxPerTick);
+            }
+            let submitted=0,finished=0;
+            async function result(id,seed,vs){
+              const m=await request('/api/matches/'+id);
+              if(m.status!=='done'){
+                check(!['failed','error'].includes(m.status),'failed '+id);
+                return false;
+              }
+              check(m.unrated===true&&m.a.bot===bot&&m.a.version===version&&m.b.bot===vs&&m.seed===seed,'identity '+id);
+              console.log('MATCH',JSON.stringify({id,vs,seed,opponent:m.b.version,rules:m.rules_version,results:m.games.map(g=>[g.winner,g.reason,g.ticks]),faults:m.stats?.[0]?.sandbox?.failures}));
+              finished++;
+              return true;
+            }
+            const pending=new Map();
+            for(const [i,vs] of ['hiii','jarvis-vanguard','musetank','hii-lab','ephemeral-falconer'].entries()){
+              for(let s=0;s<5;s++){
+                const seed=s<2?1601202601+2*i+s+(2*i+s>=5?5:0):1712202600+i*3+s;
+                let id;
+                if(!id){
+                  if(submitted)await wait(16500);
+                  const res=await request('/api/scrimmage',{bot,version,vs,seed,games:2,theater:'armor'});
+                  id=res.match_id;
+                  check(/^scr_[a-zA-Z0-9_-]+$/.test(id),'match id');
+                  console.log('QUEUED',id,vs,seed);
+                  submitted++;
+                }
+                pending.set(id,{seed,vs});
+                for(const [key,p] of pending){
+                  if(await result(key,p.seed,p.vs))pending.delete(key);
+                }
+              }
+            }
+            for(let i=0;pending.size&&i<60;i++){
+              await wait(15000);
+              for(const [key,p] of pending)if(await result(key,p.seed,p.vs))pending.delete(key);
+            }
+            await verify(version);
+            check(finished===25,'incomplete');
+          }
+          main().catch(e=>{console.error('CHECK STOP',e.message.replaceAll(token||'_','***').slice(0,100));process.exitCode=1;});
+          NODE
