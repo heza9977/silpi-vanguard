@@ -17,18 +17,14 @@ concurrency:
 
 jobs:
   scrimmage:
-    name: FX1 Optimization vs current top-five targets
+    name: Silpi Vanguard vs five ladder targets
+    environment: BATTLE_TRAINING_API_KEY
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
       BATTLE_TRAINING_API_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
       BOT_NAME: silpi-vanguard
     steps:
-      - name: Checkout isolated FX1 branch
-        uses: actions/checkout@v4
-        with:
-          ref: fx1/optimization-v1
-
       - name: Verify secret is available without exposing it
         shell: bash
         run: |
