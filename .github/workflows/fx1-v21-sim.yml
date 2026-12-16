@@ -1,0 +1,63 @@
+name: FX1 V2.1 paired S3 simulation
+on:
+  push:
+    branches: [fx1/evolution-v2-1-sim]
+    paths: ['.github/workflows/fx1-v21-sim.yml', 'fx1-evolution-v2-1/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [baseline, fx1-evolution-v2, fx1-evolution-v2-1]
+    env:
+      LABEL: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Score only unseen S3 seeds
+        run: |
+          set -euo pipefail
+          for name in arena-sim local-test; do
+            curl -fsSL --retry 3 "https://api.battle.training/sdk/$name.mjs" -o "$name.mjs"
+          done
+          mkdir results
+          sha256sum *.mjs | tee results/sdk.txt
+          file="$LABEL/controller.js"
+          if [[ "$LABEL" == baseline ]]; then file=controller.js; fi
+          node --check "$file"
+          node local-test.mjs "$file" --rules s3 --seeds 138 --vs brawler,holder,random,hunter | tee results/all.log
+          python3 - <<'PY'
+          import re, pathlib, collections, itertools
+          old=set([2654435761,1013904226,3668339987,2027808452,387276917,3041712678,1401181143,4055616904,2415085369,774553834,3428989595,1788458060,147926525])
+          lines=pathlib.Path('results/all.log').read_text().splitlines()
+          rows={}
+          for line in lines:
+              m=re.search(r'(WIN|LOSS|DRAW)\s+vs\s+(\w+)\s+seed\s+(\d+)\s+side\s+(\d+)',line)
+              if not m: continue
+              result,opp,seed,side=m.groups()
+              key=(opp,int(seed),int(side))
+              assert key not in rows
+              rows[key]=(result,line)
+          seeds={s for _,s,_ in rows}
+          assert len(seeds)==138 and old<=seeds
+          assert set(rows)==set(itertools.product(['brawler','holder','random','hunter'],seeds,[0,1]))
+          fresh=[rows[k] for k in sorted(rows) if k[1] not in old]
+          assert len(fresh)==1000
+          pathlib.Path('results/fresh.log').write_text('\n'.join(line for _,line in fresh))
+          print('FRESH',collections.Counter(r for r,_ in fresh))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s3-${{ matrix.version }}
+          path: results/
+          retention-days: 7
