@@ -65,7 +65,9 @@ jobs:
 
       - name: Run FX1 against official house styles
         run: |
-          if [ -f fx1/controller.js ]; then
+          if [ -f fx1-v612/controller.js ]; then
+            CANDIDATE=fx1-v612/controller.js
+          elif [ -f fx1/controller.js ]; then
             CANDIDATE=fx1/controller.js
           elif [ -f fx1-v534/candidate.js ]; then
             CANDIDATE=fx1-v534/candidate.js
