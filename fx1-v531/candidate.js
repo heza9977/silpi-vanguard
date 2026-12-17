@@ -1,4 +1,4 @@
-// SILPI VANGUARD FX1 V5.3 map lab — experimental controller candidate
+// SILPI VANGUARD FX1 V5.3.1 — bounded target-lock hysteresis
 // Derived from the repository baseline. Experimental and NOT ranked-validated.
 // Keep this file isolated from the root controller.js until approved.
 //
