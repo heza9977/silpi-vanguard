@@ -17,9 +17,9 @@ Two paired 768-game S3 audits of V5.3.5 against V6 show:
 1. Increase objective pressure against a Holder only after its unit types have been observed in contacts; no hidden draft inspection.
 2. Recognize likely Holder earlier from observed Engineer plus APC or MBT contacts.
 3. Increase Hunter-specific threat priority for observed missile carriers and drones, while respecting weapon anti-air capability.
-4. Trigger Engineer smoke from observed incoming-strike telemetry as well as a visible missile carrier, only when nearby allies may benefit and smoke is not already active.
+4. Trigger Engineer smoke only when a missile carrier is actually observed, nearby allies may benefit, and smoke is not already active. Artillery incoming warnings are handled by evasive movement, not smoke.
 5. Fix movement-stall tracking so a newly allocated but coordinate-identical goal does not reset the unit's recovery history every tick.
-6. Slightly widen the incoming-strike response window and evasive movement reach.
+6. Increase evasive displacement reach while respecting the SDK's 25-tick artillery-warning window.
 
 Draft composition is deliberately unchanged from V5.3.5 in this experiment. This keeps the tactical changes isolated; draft alternatives require a separate paired experiment.
 
