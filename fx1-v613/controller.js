@@ -392,3 +392,5 @@ globalThis.controller = {
 };
 
 // V6.13 objective capture: drones and missiles route inside control-point radii.
+
+// Trigger V6.13 objective-capture validation.
