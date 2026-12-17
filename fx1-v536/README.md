@@ -21,14 +21,14 @@ Two paired 768-game S3 audits of V5.3.5 against V6 show:
 5. Fix movement-stall tracking so a newly allocated but coordinate-identical goal does not reset the unit's recovery history every tick.
 6. Increase evasive displacement reach while respecting the SDK's 25-tick artillery-warning window.
 
-Draft composition is deliberately unchanged from V5.3.5 in this experiment. This keeps the tactical changes isolated; draft alternatives require a separate paired experiment.
+Season 3 keeps V5.3.5's map-specific draft so tactical changes remain isolated. For Season 2, where the map has no S3 family label, V5.3.6 uses a legal APC / MBT / Missile fallback draft. This is separately audited against V5.3.5 and V6.
 
 ## Validation gate
 
-A single independent workflow runs 768 matches each for V5.3.6, V5.3.5, and V6 on the same fresh seeds, maps, opponents and both starting sides. It audits replay verification, refused orders, tick errors, aborted matches, map digest, per-map/per-opponent wins and terminal loss reasons.
+A single independent workflow runs 768 matches per controller under Season 3 (Nature, City, Bridge) and another 768 under Season 2 (public-ladder rules), for V5.3.6, V5.3.5 and V6 on paired seeds, all four house styles and both starting sides. It audits replay verification, refused orders, tick errors, aborted matches, map digest, per-map/per-opponent wins and terminal loss reasons.
 
 Promotion gate:
-- V5.3.6 must beat both V5.3.5 and V6 on the same paired sample.
-- It must reach at least 707/768 (92%) and have no severe map/opponent regression.
+- V5.3.6 must beat both V5.3.5 and V6 on the same paired sample under both rulesets.
+- It must reach at least 707/768 (92%) under each ruleset and have no severe map/opponent regression.
 - 730/768 (95%) is the stretch target.
 - A simulator pass is not proof of live/ranked superiority. Do not merge, upload, or deploy automatically.
