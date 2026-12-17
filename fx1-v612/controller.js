@@ -203,7 +203,8 @@ function aimOrder(m,t,o) {
   if (!t || m.ammo<=0) return {};
   const spec=ctx.rules.units.missile.gun, d=dist(m,t);
   const predicted=predict(memory.tracks.get(t.id)||t,8);
-  const order={target:t.id,aimAt:[predicted.x,predicted.y]};
+  // Simulator command schema requires integer fixed-point coordinates; never emit float aimAt.
+  const order={target:t.id,aimAt:[Math.round(predicted.x),Math.round(predicted.y)]};
   const tr=memory.tracks.get(t.id), hp=tr?.hp??75;
   const damage=spec.damage||30;
   if (m.lockTarget===t.id && m.lockTicks>=spec.lockTicks && m.reload===0 &&
