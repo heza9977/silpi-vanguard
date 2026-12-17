@@ -1,4 +1,4 @@
-"""Paired S3 and public-ladder S2 audit for V5.3.6, V5.3.5 and V6."""
+"""Paired S3 and public-ladder S2 audit for V5.3.6, V5.3.5 and exact active V6 v27.js."""
 from collections import Counter
 from hashlib import sha256
 from itertools import product
