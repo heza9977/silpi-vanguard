@@ -57,7 +57,7 @@ jobs:
           def read(name):
               report=json.loads(pathlib.Path(f'audit/validation-{name}/audit.json').read_text())
               assert report['entry']==name and report['commit']==os.environ['GITHUB_SHA']
-              assert report['games']==768
+              assert report['s3']['games']==768 and report['s2']['games']==768
               return report
           a,b,c=read('candidate'),read('v535'),read('v6-live')
           for rule in ('s3','s2'):
