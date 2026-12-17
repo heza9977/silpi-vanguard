@@ -2,12 +2,17 @@ name: Promote FX1 V5.3.5 to Battle.Training
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/promote-v535.yml"
 
 permissions:
   contents: read
 
 jobs:
   promote:
+    environment: BATTLE_TRAINING
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
