@@ -1,0 +1,53 @@
+name: FZ09 Renamed Bot Paired Trial
+
+on:
+  push:
+    branches: [fx1/fz09-renamed-test]
+    paths: ['fz09/**', '.github/workflows/fz09-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fz09-trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax and rename-only integrity checks
+        run: |
+          set -euo pipefail
+          node --check fz09/controller.js
+          node --check fz09/baseline-v610.js
+          cmp -s <(tail -n +3 fz09/controller.js) fz09/baseline-v610.js
+          echo "FZ09 source is an exact rename-only copy of V6.10."
+      - name: Download official Battle.Training simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results/v610-all results/fz09-all results/v610-hunter results/fz09-hunter
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: V6.10 reference — four opponent styles, 128 seeds
+        run: node .bt-sdk/local-test.mjs fz09/baseline-v610.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/v610-all/
+      - name: FZ09 — same four opponent styles and seeds
+        run: node .bt-sdk/local-test.mjs fz09/controller.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/fz09-all/
+      - name: V6.10 reference — Hunter stress, 512 seeds
+        run: node .bt-sdk/local-test.mjs fz09/baseline-v610.js --rules s3 --seeds 512 --vs hunter --save results/v610-hunter/
+      - name: FZ09 — same Hunter stress and seeds
+        run: node .bt-sdk/local-test.mjs fz09/controller.js --rules s3 --seeds 512 --vs hunter --save results/fz09-hunter/
+      - name: Upload metrics and replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fz09-trial-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
