@@ -68,7 +68,7 @@ jobs:
           const fs = require('fs');
           (async () => {
             const source = fs.readFileSync('/tmp/fx1-v610.js', 'utf8');
-            const label = 'FX1-V6.10-ADAPTIVE-HUNTER-SURVIVAL';
+            const label = 'FX1-V6.10-HUNTER-SURVIVAL';
             const response = await fetch('https://api.battle.training/api/bots/silpi-vanguard/versions', {
               method: 'POST',
               headers: {
@@ -102,7 +102,7 @@ jobs:
           node <<'NODE'
           const fs = require('fs');
           const body = JSON.parse(fs.readFileSync('/tmp/bot.json', 'utf8'));
-          const label = 'FX1-V6.10-ADAPTIVE-HUNTER-SURVIVAL';
+          const label = 'FX1-V6.10-HUNTER-SURVIVAL';
           const serialized = JSON.stringify(body);
           if (!serialized.includes(label)) {
             console.error('V6.10 upload response succeeded but public registry does not contain the version label.');
