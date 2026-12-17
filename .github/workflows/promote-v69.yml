@@ -1,0 +1,122 @@
+name: Promote FX1 V6.9 Combined to Battle.Training
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/promote-v69.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    environment: BATTLE_TRAINING
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch exact V6.9 combined candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin fx1/v69-v62-v67-combined
+          git show FETCH_HEAD:fx1-v69/candidate.js > /tmp/fx1-v69.js
+          test -s /tmp/fx1-v69.js
+          test "$(wc -c < /tmp/fx1-v69.js)" -lt 262144
+          node --check /tmp/fx1-v69.js
+          node <<'NODE'
+          const fs = require('fs');
+          const s = fs.readFileSync('/tmp/fx1-v69.js', 'utf8');
+          const m = s.match(/const pick = (\[[^\]]+\])/);
+          if (!m) throw new Error('Unit roster declaration not found');
+          const roster = JSON.parse(m[1].replaceAll("'", '"'));
+          if (JSON.stringify(roster) !== JSON.stringify(['drone','drone','missile','missile'])) {
+            throw new Error('Refusing upload: expected exactly 2 Drone + 2 Missile');
+          }
+          if (!s.includes('V6.9 combined (V6.2): tactical kite') ||
+              !s.includes('V6.9 combined: retain V6.2')) {
+            throw new Error('Refusing upload: combined V6.2 + V6.7 doctrines not verified');
+          }
+          console.log('V6.9 source verified; fixed roster 2 Drone + 2 Missile.');
+          console.log('Source bytes:', Buffer.byteLength(s));
+          NODE
+
+      - name: Upload V6.9 to Battle.Training version registry
+        env:
+          KEY_BATTLE_TRAINING_API_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+          KEY_BATTLE_TRAINING_KEY: ${{ secrets.BATTLE_TRAINING_KEY }}
+          KEY_BATTLE_API_KEY: ${{ secrets.BATTLE_API_KEY }}
+          KEY_BATTLE_TRAINING_TOKEN: ${{ secrets.BATTLE_TRAINING_TOKEN }}
+          KEY_API_KEY: ${{ secrets.API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BATTLE_TRAINING_API_KEY="${KEY_BATTLE_TRAINING_API_KEY:-${KEY_BATTLE_TRAINING_KEY:-${KEY_BATTLE_API_KEY:-${KEY_BATTLE_TRAINING_TOKEN:-${KEY_API_KEY:-}}}}}"
+          if [[ -z "${BATTLE_TRAINING_API_KEY:-}" ]]; then
+            echo "::error::Battle.Training credential not available to BATTLE_TRAINING environment."
+            exit 1
+          fi
+          node <<'NODE'
+          const fs = require('fs');
+          (async () => {
+            const source = fs.readFileSync('/tmp/fx1-v69.js', 'utf8');
+            const label = 'FX1-V6.9-COMBINED-HUNTER';
+            const response = await fetch('https://api.battle.training/api/bots/silpi-vanguard/versions', {
+              method: 'POST',
+              headers: {
+                Authorization: 'Bearer ' + process.env.BATTLE_TRAINING_API_KEY,
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+              },
+              body: JSON.stringify({ label, source })
+            });
+            const raw = await response.text();
+            let body;
+            try { body = JSON.parse(raw); } catch { body = { message: raw.slice(0, 1000) }; }
+            console.log(JSON.stringify({
+              http_status: response.status,
+              ok: response.ok,
+              label,
+              bot: 'silpi-vanguard',
+              active: body.active ?? body.result?.active ?? null,
+              version_id: body.id ?? body.version?.id ?? body.result?.id ?? null,
+              response: body
+            }, null, 2));
+            if (!response.ok) process.exit(1);
+            fs.writeFileSync('/tmp/v69-upload-response.json', JSON.stringify(body));
+          })().catch(e => { console.error(String(e)); process.exit(1); });
+          NODE
+
+      - name: Verify public bot registry and active version
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 https://api.battle.training/api/bots/silpi-vanguard -o /tmp/bot.json
+          node <<'NODE'
+          const fs = require('fs');
+          const body = JSON.parse(fs.readFileSync('/tmp/bot.json', 'utf8'));
+          const label = 'FX1-V6.9-COMBINED-HUNTER';
+          const serialized = JSON.stringify(body);
+          if (!serialized.includes(label)) {
+            console.error('V6.9 upload response succeeded but public registry does not contain the version label.');
+            process.exit(1);
+          }
+          console.log('Public registry contains', label);
+          const versions = body.versions || body.bot?.versions || [];
+          const found = Array.isArray(versions) ? versions.find(v => v.label === label) : null;
+          console.log(JSON.stringify({
+            bot: body.name || body.bot?.name || 'silpi-vanguard',
+            activeVersion: body.activeVersion || body.active_version || body.bot?.activeVersion || null,
+            uploadedVersion: found || null
+          }, null, 2));
+          if (found && found.active === false) {
+            console.error('Version is registered but is not active; no claim of live activation will be made.');
+            process.exit(2);
+          }
+          NODE
