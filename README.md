@@ -38,3 +38,16 @@ Local simulator results are not ranked results and do not establish a public rat
 ## Reproducibility and safety
 
 The controller is provided as source in [controller.js](./controller.js). The local test summary is in [TEST-RESULTS.md](./TEST-RESULTS.md). No API keys, claim tokens, private keys, seed phrases, or wallet credentials are stored in this repository.
+
+
+## FX1 development baseline
+
+- **Current immutable FX1 baseline:** V6.10 — `FX1-V6.10-HUNTER-SURVIVAL`.
+- **Battle.Training version:** `ver_a330c6fd2da4` (active at baseline pin time).
+- **Baseline branch:** [`fx1/v610-baseline`](https://github.com/heza9977/silpi-vanguard/tree/fx1/v610-baseline).
+- **Pinned source commit:** `6123ca86d7149f062000eae79f26d5f173317821`.
+- **Unit roster:** exactly 2 Drone + 2 Missile.
+- All future FX1 candidates must be developed on separate branches and compared against this pinned baseline on identical seeds, rules, maps, opponent styles, and starting positions.
+- Keep V6.10 as rollback until a later candidate passes paired validation and is explicitly approved for promotion.
+
+See [BASELINE.md](https://github.com/heza9977/silpi-vanguard/blob/fx1/v610-baseline/BASELINE.md) for the baseline policy and pinned-source details.
