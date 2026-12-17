@@ -1,0 +1,64 @@
+name: V6.12 Unified Architecture Paired Validation
+
+on:
+  push:
+    branches: [fx1/v612-unified-command-architecture]
+    paths: ['fx1-v612/**', '.github/workflows/v612-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paired-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax and architecture invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check fx1-v612/controller.js
+          node --check fx1-v612/baseline-v610.js
+          node <<'NODE'
+          const fs=require('fs');
+          const s=fs.readFileSync('fx1-v612/controller.js','utf8');
+          const roster=s.match(/const pick=(\[[^\]]+\])/);
+          if(!roster) throw new Error('Draft roster not found');
+          if(JSON.stringify(JSON.parse(roster[1]))!==JSON.stringify(['drone','drone','missile','missile'])) throw new Error('Roster changed');
+          if(!s.includes('function arbitrateUnit(')) throw new Error('Single command arbiter missing');
+          if((s.match(/orders\.push\(order\)/g)||[]).length!==1) throw new Error('More than one final order emission path');
+          if(!s.includes('function selectPhase(')) throw new Error('Unified strategy director missing');
+          if(s.includes('V6.2')||s.includes('V6.3')||s.includes('V6.7')||s.includes('V6.9')) throw new Error('Legacy patch markers leaked into fresh strategy');
+          console.log('Fresh architecture, single arbiter and exact 2 Drone + 2 Missile roster verified.');
+          NODE
+      - name: Download official Battle.Training simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results/v610-all results/v612-all results/v610-hunter results/v612-hunter
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: V6.10 baseline — all four opponents, 128 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v612/baseline-v610.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/v610-all/
+      - name: V6.12 fresh architecture — same four opponents, same 128 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v612/controller.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/v612-all/
+      - name: V6.10 baseline — Hunter stress, 512 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v612/baseline-v610.js --rules s3 --seeds 512 --vs hunter --save results/v610-hunter/
+      - name: V6.12 fresh architecture — same Hunter stress, 512 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v612/controller.js --rules s3 --seeds 512 --vs hunter --save results/v612-hunter/
+      - name: Upload paired metrics and replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v612-unified-validation-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
