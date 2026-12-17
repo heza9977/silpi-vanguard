@@ -1,4 +1,4 @@
-name: Silpi FX1 95 - screen
+name: Silpi FX1 95 - zone
 on:
   push:
     branches: [fx1/v53-simulator]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: ["base","diagonal","step","weighted","direct","compact","short","wide"]
+        entry: ["base","local","pair","central","two","backup","together","twice"]
     env:
       ENTRY: ${{ matrix.entry }}
     steps:
@@ -32,35 +32,35 @@ jobs:
           e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
           007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
           HASH
-          sed 's/(s \* 2654435761)/((s + 275000) * 2654435761)/' local-test.mjs > test.mjs
-          grep -F 's + 275000' test.mjs
+          sed 's/(s \* 2654435761)/((s + 285000) * 2654435761)/' local-test.mjs > test.mjs
+          grep -F 's + 285000' test.mjs
           python3 - <<'PY'
           import os, pathlib, json
-          options=json.loads(r'''{"base":"fx1-v5-2-terrain/controller.js","diagonal":{"diag":true,"stride":0.8},"step":{"pieces":["apc","mbt","apc","scout"],"diag":true,"stride":0.75},"weighted":{"pieces":["apc","mbt","apc","scout"],"diag":true,"stride":1,"route":true,"bias":20},"direct":{"pieces":["apc","mbt","apc","scout"],"stride":0.65},"compact":{"pieces":["apc","mbt","apc","scout"],"distribute":38,"diag":true,"stride":0.8},"short":{"pieces":["apc","mbt","apc","scout"],"distribute":25,"stride":0.8,"route":true},"wide":{"pieces":["apc","mbt","apc","scout"],"diag":true,"route":true}}''')
+          options=json.loads(r'''{"base":"fx1-v5-2-terrain/controller.js","local":{"pieces":["apc","mbt","apc","scout"],"local":220},"pair":{"pieces":["mbt","mbt","apc"],"local":195},"central":{"pieces":["apc","mbt","apc","scout"],"local":100},"two":{"pieces":["apc","mbt","apc","scout"],"local":320,"always":true},"backup":{"local":210},"together":{"pieces":["mbt","mbt","apc"],"local":410,"always":true},"twice":{"pieces":["apc","mbt","apc","scout"],"local":190,"diag":true,"stride":0.85}}''')
           cfg=options[os.environ['ENTRY']]
           if isinstance(cfg,str): text=pathlib.Path(cfg).read_text()
           else:
-              text=pathlib.Path('fx1-v53/routes.js').read_text()
+              text=pathlib.Path('fx1-v53/zones.js').read_text()
               assert 'const CFG={};' in text
               text=text.replace('const CFG={};','const CFG='+json.dumps(cfg,separators=(',',':'))+';')
           pathlib.Path('results/controller.js').write_text(text)
           PY
           node --check results/controller.js
-          for family in nature city bridge; do
-            node test.mjs results/controller.js --rules s3 --family "$family" --seeds 10 --vs brawler,holder,random,hunter > "results/$family.log"
+          for family in bridge; do
+            node test.mjs results/controller.js --rules s3 --family "$family" --seeds 16 --vs brawler,holder,random,hunter > "results/$family.log"
             tail -7 "results/$family.log"
           done
           python3 - <<'PY'
           import re,os,json,itertools,pathlib,hashlib
           summary={}; total=0; opponents=[0]*4; distinct=set()
-          for family in ('nature','city','bridge'):
+          for family in ('bridge',):
               txt=pathlib.Path('results/'+family+'.log').read_text()
               assert 'REFUSED:' not in txt and 'tick errors 0 in 0/' in txt and 'matches aborted 0' in txt
-              assert 'replays verified 80/80' in txt
+              assert 'replays verified 128/128' in txt
               rows=re.findall(r'(WIN|LOSS|DRAW)\s+vs\s+(\w+)\s+seed\s+(\d+)\s+side\s+(\d+)\s+(\S+)',txt)
               seeds={s for r,o,s,t,x in rows}
               names=['brawler','holder','random','hunter']
-              assert len(seeds)==10 and len(rows)==8*10
+              assert len(seeds)==16 and len(rows)==8*16
               assert distinct.isdisjoint(seeds)
               distinct.update(seeds)
               assert {(o,s,t) for r,o,s,t,x in rows}==set(itertools.product(names,seeds,['0','1']))
@@ -74,6 +74,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screen-${{ matrix.entry }}
+          name: zone-${{ matrix.entry }}
           path: results/
           retention-days: 14
