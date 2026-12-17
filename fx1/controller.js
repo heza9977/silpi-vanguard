@@ -179,7 +179,17 @@ const settings={
 };
 let CFG={};
 function configure(h){
-  CFG=settings[h.map?.family||h.family]||{};
+  const family=h.map?.family||h.family;
+  // Public Armor ladder is Season 2; Season 3 has explicit map-family drafts.
+  // Use a legal combined-arms fallback when the map has no S3 family label.
+  CFG=settings[family]||{
+    pieces:['apc','mbt','missile'],
+    bias:34,
+    adjust:75,
+    distribute:105,
+    survivorWeight:20,
+    plan:100
+  };
 }
 
 let home=null,loss=false,opoints=[],routes=[],slots=new Map(),lastPlan=-1,teamSize=0,ownerSignature=null;
