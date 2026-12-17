@@ -1,4 +1,4 @@
-name: Silpi FX1 95 - polish
+name: Silpi FX1 95 - trial
 on:
   push:
     branches: [fx1/v53-simulator]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: ["control","inner","varied","late","defer","far","four"]
+        entry: ["a","edge","mid","fast","inset"]
     env:
       ENTRY: ${{ matrix.entry }}
     steps:
@@ -32,35 +32,35 @@ jobs:
           e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
           007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
           HASH
-          sed 's/(s \* 2654435761)/((s + 305000) * 2654435761)/' local-test.mjs > test.mjs
-          grep -F 's + 305000' test.mjs
+          sed 's/(s \* 2654435761)/((s + 315000) * 2654435761)/' local-test.mjs > test.mjs
+          grep -F 's + 315000' test.mjs
           python3 - <<'PY'
           import os, pathlib, json
-          options=json.loads(r'''{"control":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"adjust":75},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220}},"inner":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"adjust":75},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"stop":0.48},"varied":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220,"stop":0.7}},"late":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"adjust":75},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"delay":650},"defer":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":40},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"delay":1250},"far":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":33},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":55,"stop":0.75,"distribute":70}},"four":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":15,"delay":450},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":130,"delay":380}}}''')
+          options=json.loads(r'''{"a":"fx1-v53/candidate.js","edge":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.88},"mid":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.45},"fast":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.68,"plan":45},"inset":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.6},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.82,"stop":0.6}}''')
           cfg=options[os.environ['ENTRY']]
           if isinstance(cfg,str): text=pathlib.Path(cfg).read_text()
           else:
-              text=pathlib.Path('fx1-v53/variant.js').read_text()
+              text=pathlib.Path('fx1-v53/disk.js').read_text()
               assert 'const CFG={};' in text
               text=text.replace('const CFG={};','const CFG='+json.dumps(cfg,separators=(',',':'))+';')
           pathlib.Path('results/controller.js').write_text(text)
           PY
           node --check results/controller.js
-          for family in city bridge; do
-            node test.mjs results/controller.js --rules s3 --family "$family" --seeds 14 --vs brawler,holder,random,hunter > "results/$family.log"
+          for family in nature city bridge; do
+            node test.mjs results/controller.js --rules s3 --family "$family" --seeds 12 --vs brawler,holder,random,hunter > "results/$family.log"
             tail -7 "results/$family.log"
           done
           python3 - <<'PY'
           import re,os,json,itertools,pathlib,hashlib
           summary={}; total=0; opponents=[0]*4; distinct=set()
-          for family in ('city','bridge'):
+          for family in ('nature','city','bridge'):
               txt=pathlib.Path('results/'+family+'.log').read_text()
               assert 'REFUSED:' not in txt and 'tick errors 0 in 0/' in txt and 'matches aborted 0' in txt
-              assert 'replays verified 112/112' in txt
+              assert 'replays verified 96/96' in txt
               rows=re.findall(r'(WIN|LOSS|DRAW)\s+vs\s+(\w+)\s+seed\s+(\d+)\s+side\s+(\d+)\s+(\S+)',txt)
               seeds={s for r,o,s,t,x in rows}
               names=['brawler','holder','random','hunter']
-              assert len(seeds)==14 and len(rows)==8*14
+              assert len(seeds)==12 and len(rows)==8*12
               assert distinct.isdisjoint(seeds)
               distinct.update(seeds)
               assert {(o,s,t) for r,o,s,t,x in rows}==set(itertools.product(names,seeds,['0','1']))
@@ -74,6 +74,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: polish-${{ matrix.entry }}
+          name: trial-${{ matrix.entry }}
           path: results/
           retention-days: 14
