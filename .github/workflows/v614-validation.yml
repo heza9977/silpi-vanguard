@@ -1,0 +1,61 @@
+name: V6.14 Hunter Range Denial Paired Validation
+
+on:
+  push:
+    branches: [fx1/v614-hunter-range-denial]
+    paths: ['fx1-v614/**', '.github/workflows/v614-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paired-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax, roster and tactical invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check fx1-v614/candidate.js
+          node --check fx1-v614/baseline-v610.js
+          node <<'NODE'
+          const fs=require('fs');
+          const s=fs.readFileSync('fx1-v614/candidate.js','utf8');
+          const m=s.match(/const pick\s*=\s*(\[[^\]]+\])/);
+          if(!m) throw new Error('Draft roster missing');
+          if(JSON.stringify(JSON.parse(m[1]))!==JSON.stringify(['drone','drone','missile','missile'])) throw new Error('Roster changed');
+          if(!s.includes('aa.kind === "missile" ? 39') || !s.includes('(isCity ? 41 : 42) + dynamicLeash')) throw new Error('Hunter range-denial doctrine missing');
+          console.log('V6.14 syntax, fixed 2 Drone + 2 Missile roster, and Hunter standoff doctrine verified.');
+          NODE
+      - name: Download official Battle.Training simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results/v610-all results/v614-all results/v610-hunter results/v614-hunter
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: V6.10 baseline — all four opponents, 128 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v614/baseline-v610.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/v610-all/
+      - name: V6.14 candidate — same four opponents, same 128 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v614/candidate.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/v614-all/
+      - name: V6.10 baseline — Hunter stress, 512 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v614/baseline-v610.js --rules s3 --seeds 512 --vs hunter --save results/v610-hunter/
+      - name: V6.14 candidate — same Hunter stress, 512 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v614/candidate.js --rules s3 --seeds 512 --vs hunter --save results/v614-hunter/
+      - name: Upload paired metrics and replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v614-hunter-range-denial-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
