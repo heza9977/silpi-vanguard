@@ -3,6 +3,9 @@ on:
   push:
     branches: [fx1/v532-priority-switch]
     paths: ['fx1-v532/candidate.js']
+  pull_request:
+    branches: [main]
+    paths: ['fx1-v532/candidate.js', '.github/workflows/fx1-v532-independent.yml', 'fx1-v532/validate.py']
 permissions:
   contents: read
 jobs:
