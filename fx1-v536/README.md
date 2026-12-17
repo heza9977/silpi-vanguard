@@ -27,8 +27,13 @@ Season 3 keeps V5.3.5's map-specific draft so tactical changes remain isolated. 
 
 A single independent workflow runs 768 matches per controller under Season 3 (Nature, City, Bridge) and another 768 under Season 2 (public-ladder rules), for V5.3.6, V5.3.5 and V6 on paired seeds, all four house styles and both starting sides. It audits replay verification, refused orders, tick errors, aborted matches, map digest, per-map/per-opponent wins and terminal loss reasons.
 
-Promotion gate:
-- V5.3.6 must beat both V5.3.5 and V6 on the same paired sample under both rulesets.
-- It must reach at least 707/768 (92%) under each ruleset and have no severe map/opponent regression.
+## Active V6 source integrity
+
+The public Battle.Training bot API currently reports active V6 as using the four-unit draft `drone / drone / missile / missile`, with notes identifying its source as `v27.js`. That exact deployed source is not present in this repository branch or the retrieved Library files. The root `controller.js` is a different three-unit controller and is therefore labelled only as `repo-controller`; it must not be represented as the live V6 comparator.
+
+## Promotion gate
+- V5.3.6 must beat V5.3.5 and the exact active V6 source on identical paired samples.
+- It must reach at least 730/768 (95%) under each ruleset and have no severe map/opponent regression.
+- Until `v27.js` is available and tested, no claim that V5.3.6 beats active V6 and no deployment are permitted.
 - 730/768 (95%) is the stretch target.
 - A simulator pass is not proof of live/ranked superiority. Do not merge, upload, or deploy automatically.
