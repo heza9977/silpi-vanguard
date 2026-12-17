@@ -1,4 +1,4 @@
-name: Restore FX1 V6 Unit Composition
+name: Restore FX1 V6 Unit Composition (2 Drone + 2 Missile)
 
 on:
   push:
