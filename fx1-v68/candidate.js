@@ -997,3 +997,5 @@ globalThis.controller = {
 // Trigger isolated V6.6 Hunter evaluation.
 
 // Trigger isolated V6.7 Hunter evaluation.
+
+// Trigger isolated V6.8 Hunter role-split evaluation.
