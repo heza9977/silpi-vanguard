@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: [candidate, v535, v6]
+        entry: [candidate, v535, repo-controller]
     env:
       ENTRY: ${{ matrix.entry }}
     steps:
@@ -59,14 +59,15 @@ jobs:
               assert report['entry']==name and report['commit']==os.environ['GITHUB_SHA']
               assert report['games']==768
               return report
-          a,b,c=read('candidate'),read('v535'),read('v6')
+          a,b,c=read('candidate'),read('v535'),read('repo-controller')
           for rule in ('s3','s2'):
               assert a[rule]['map_digest']==b[rule]['map_digest']==c[rule]['map_digest']
               print(rule, 'V5.3.6', a[rule]['wins'], '/', a[rule]['games'],
-                    'V5.3.5', b[rule]['wins'], 'V6', c[rule]['wins'])
+                    'V5.3.5', b[rule]['wins'], 'repo controller (not verified live V6)', c[rule]['wins'])
               print(rule, 'V5.3.6 delta vs V5.3.5:', a[rule]['wins']-b[rule]['wins'],
                     'vs V6:', a[rule]['wins']-c[rule]['wins'])
-          print('Both rulesets >=92%:', a['threshold_met'])
+          print('Both rulesets >=95%:', a['threshold_met'])
+          print('Live V6 source comparison is NOT included; repository controller.js is only a local comparator.')
           print('Simulation only. No release action.')
           print('Simulation only. No release action.')
           PY
