@@ -14,8 +14,8 @@ N_S3 = 32
 N_S2 = 96
 OUT = Path("results")
 ENTRY = os.environ["ENTRY"]
-assert ENTRY in ("candidate", "v535", "v6")
-if ENTRY == "v6":
+assert ENTRY in ("candidate", "v535", "repo-controller")
+if ENTRY == "repo-controller":
     file = Path("controller.js")
 elif ENTRY == "v535":
     file = Path("fx1-v535/candidate.js")
@@ -98,7 +98,7 @@ def audit_rules(rule, families, n):
         "by_opponent": by_opponent,
         "nonwins": losses,
         "map_digest": digest,
-        "threshold_met": wins >= 707 if games == 768 else wins >= int(games * 0.92 + 0.999999),
+        "threshold_met": wins >= 730 if games == 768 else wins >= int(games * 0.95 + 0.999999),
     }
 
 s3 = audit_rules("s3", FAMILIES, N_S3)
