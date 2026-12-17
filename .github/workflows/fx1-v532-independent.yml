@@ -1,7 +1,7 @@
 name: Silpi FX1 independent S3 validation
 on:
   push:
-    branches: [fx1/v532-priority-switch]
+    branches: [fx1/v532-clean-validation]
     paths: ['fx1-v532/candidate.js']
   pull_request:
     branches: [main]
