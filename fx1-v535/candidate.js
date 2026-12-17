@@ -145,7 +145,8 @@ const settings={
       "scout"
     ],
     "bias": 35,
-    "adjust": 75
+    "adjust": 75,
+    "survivorWeight": 18
   },
   "city": {
     "pieces": [
@@ -158,7 +159,8 @@ const settings={
     "stop": 0.8,
     "adjust": 75,
     "distribute": 105,
-    "holderWeight": 24
+    "holderWeight": 24,
+    "survivorWeight": 22
   },
   "bridge": {
     "pieces": [
@@ -170,7 +172,8 @@ const settings={
     "local": 220,
     "adjust": 150,
     "distribute": 115,
-    "holderWeight": 28
+    "holderWeight": 28,
+    "survivorWeight": 24
   }
 };
 let CFG={};
@@ -231,7 +234,8 @@ function plan(units){
         const holderBias=opponentStyle==='holder'&&opoints[k]?.owner===1-side
           ? -(r.obj.weight||1)*(CFG.holderWeight||20)*(u.kind==='apc'?1.35:1)
           : 0;
-        const cost=zone-prefer+fit-shift+holderBias+d+counts[k]*(CFG.distribute||105)+(prev!=null&&prev!==k?12:0);
+        const survivorBias=now.length<=2?-(r.obj.weight||1)*(CFG.survivorWeight||18):0;
+        const cost=zone-prefer+fit-shift+holderBias+survivorBias+d+counts[k]*(CFG.distribute||105)+(prev!=null&&prev!==k?12:0);
         if(cost<best){best=cost;ui=n;ri=k;}
       }
     }
@@ -311,9 +315,16 @@ function engineerDoctrine(u,o,order){
 }
 function chooseThreat(u,contacts) {
   let best=null,bestScore=-Infinity;
+  const gun=rules.units[u.kind]?.gun||{};
   for(const c of contacts||[]){
+    // MBT main guns cannot engage drones; avoid wasting a target slot on
+    // an airborne contact that this weapon cannot damage.
+    if(c.kind==='drone' && gun.antiAir===false)continue;
     const d=dist(u.x,u.y,c.x,c.y);
-    const kindWeight=(c.kind==='artillery'||c.kind==='missile')?1.25:1;
+    const kindWeight=c.kind==='missile'?1.65:
+      c.kind==='drone'?1.42:
+      c.kind==='artillery'?1.38:
+      c.kind==='mbt'?1.18:1;
     const locked=(u.lockTarget===c.id)?1.18:1;
     const score=(kindWeight*locked)/(Math.max(d/FP,1));
     if(score>bestScore){bestScore=score;best=c;}
@@ -326,14 +337,40 @@ function chooseThreat(u,contacts) {
     const locked=(contacts||[]).find(c=>c.id===u.lockTarget);
     if(locked){
       const ld=dist(u.x,u.y,locked.x,locked.y);
-      const kindWeight=(locked.kind==='artillery'||locked.kind==='missile')?1.25:1;
+      if(locked.kind==='drone' && gun.antiAir===false){
+        // Drop an invalid anti-air lock instead of preserving it.
+      } else {
+      const kindWeight=locked.kind==='missile'?1.65:
+        locked.kind==='drone'?1.42:
+        locked.kind==='artillery'?1.38:
+        locked.kind==='mbt'?1.18:1;
       const lockScore=(kindWeight*1.18)/Math.max(ld/FP,1);
       if(!best || best.id===locked.id || bestScore<=lockScore*1.15){
         return {c:locked,d:ld};
       }
+      }
     }
   }
   return best?{c:best,d:dist(u.x,u.y,best.x,best.y)}:null;
+}
+function incomingEscape(u,incoming) {
+  let threat=null,score=Infinity;
+  for(const s of incoming||[]){
+    if(!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.ticks))continue;
+    const d=dist(u.x,u.y,s.x,s.y);
+    const radius=(rules.units[u.kind]?.radius||FP/2)+3*FP+FP*0.8;
+    if(s.ticks<=25&&d<radius){
+      const urgency=d+Math.max(0,s.ticks)*FP*0.08;
+      if(urgency<score){score=urgency;threat=s;}
+    }
+  }
+  if(!threat)return null;
+  let dx=u.x-threat.x,dy=u.y-threat.y,n=Math.hypot(dx,dy);
+  if(n<1){dx=u.x-map.width*FP/2;dy=u.y-map.height*FP/2;n=Math.hypot(dx,dy)||1;}
+  const reach=4*FP;
+  const x=Math.max(FP,Math.min((map.width-1)*FP,u.x+dx/n*reach));
+  const y=Math.max(FP,Math.min((map.height-1)*FP,u.y+dy/n*reach));
+  return [Math.round(x),Math.round(y)];
 }
 function lead(c,flight){
   const r=c.heading*2*Math.PI/FULL;
@@ -381,13 +418,18 @@ globalThis.controller={
           order.aimAt=p;const a=angle(u.x,u.y,p[0],p[1]);
           const laneClear=clearFriendlyLane(u,p,o.units);
           if(u.reload===0&&u.ammo!==0&&Math.abs(diff(u.turret,a))<=spec.gun.aimTolerance&&d<=range&&laneClear)order.fire=true;
+        } else if(spec.gun.mode==='lock' || u.kind==='missile'){
+          order.target=c.id;
+          if(u.lockTarget===c.id&&u.lockTicks>=(spec.gun.lockTicks||40)&&u.ammo!==0)order.fire=true;
         }
       }
       const route=routes[slots.get(u.id)];
       goal=route?.goal||null;
       if(route&&dist(u.x,u.y,...goal)<=route.obj.radius*(CFG.stop||1))goal=null;
       engineerDoctrine(u,o,order);
-      move(u,goal,order,route?.field);orders.push(order);
+      const escape=incomingEscape(u,o.incoming);
+      if(escape)goal=escape;
+      move(u,goal,order,escape?null:route?.field);orders.push(order);
     }
     return {units:orders};
   }
