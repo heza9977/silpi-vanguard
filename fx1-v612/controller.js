@@ -168,7 +168,9 @@ function rankTarget(m, contacts, assigned, o, droneAlive) {
     const d=dist(m,c); if (d<spec.minRange || d>spec.maxRange) continue;
     const tr=memory.tracks.get(c.id), hp=tr?.hp ?? 75;
     const reserved=assigned.get(c.id)||0;
-    if (reserved>=hp) continue;
+    const shotDamage=spec.damage||30;
+    // Share a target only when a coordinated two-carrier volley can finish it.
+    if (reserved>=hp || (reserved>0 && reserved+shotDamage<hp)) continue;
     const smoke=inSmoke(c,o.smokes);
     let score=0;
     score += c.kind==="missile"?420:c.kind==="artillery"?360:c.kind==="scout"?340:c.kind==="drone"?320:c.kind==="apc"?240:180;
@@ -207,8 +209,7 @@ function aimOrder(m,t,o) {
   if (m.lockTarget===t.id && m.lockTicks>=spec.lockTicks && m.reload===0 &&
       d>=spec.minRange+FP*1.3 && d<=spec.maxRange-FP*1.3 &&
       !inSmoke(t,o.smokes) && hp>0) {
-    const partnerHasShot=missilesForShot.some(x=>x.id!==m.id && x._targetId===t.id && x._willFire);
-    if (!partnerHasShot) order.fire=true;
+    order.fire=true;
   }
   return order;
 }
