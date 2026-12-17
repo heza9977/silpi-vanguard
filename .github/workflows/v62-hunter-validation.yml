@@ -1,0 +1,57 @@
+name: V6.2 Hunter Counter Validation
+
+on:
+  push:
+    branches: [fx1/v62-hunter-counter]
+    paths: ['fx1-v62/candidate.js', '.github/workflows/v62-hunter-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hunter-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check and lock roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check fx1-v62/candidate.js
+          node <<'NODE'
+          const fs = require('fs');
+          const s = fs.readFileSync('fx1-v62/candidate.js','utf8');
+          const m = s.match(/const pick = (\[[^\]]+\])/);
+          if (!m) throw new Error('Draft roster not found');
+          const roster = JSON.parse(m[1].replaceAll("'", '"'));
+          const expected = ['drone','drone','missile','missile'];
+          if (JSON.stringify(roster) !== JSON.stringify(expected)) throw new Error('Roster changed: '+JSON.stringify(roster));
+          if (!s.includes('V6.2 Hunter counter')) throw new Error('Hunter tactical-kite patch missing');
+          console.log('Syntax and 2 Drone + 2 Missile roster verified.');
+          NODE
+      - name: Download official Battle.Training simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: Run Hunter-focused 384-game evaluation
+        run: |
+          set -euo pipefail
+          node .bt-sdk/local-test.mjs fx1-v62/candidate.js --rules s3 --seeds 384 --vs hunter --save results/
+      - name: Upload Hunter replay and metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v62-hunter-384-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
