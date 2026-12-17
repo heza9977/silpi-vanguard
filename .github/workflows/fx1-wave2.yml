@@ -1,0 +1,75 @@
+name: Silpi FX1 95 - wave2
+on:
+  push:
+    branches: [fx1/v53-simulator]
+    paths: ['.github/workflows/fx1-wave2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: ["base","far","middle","delay","flex","trail","route","priority"]
+    env:
+      ENTRY: ${{ matrix.entry }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test new maps in both starting positions
+        run: |
+          set -euo pipefail
+          mkdir results
+          for n in arena-sim local-test; do curl -fsSL --retry 2 "https://api.battle.training/sdk/$n.mjs" -o "$n.mjs"; done
+          sha256sum -c <<'HASH'
+          e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
+          007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
+          HASH
+          sed 's/(s \* 2654435761)/((s + 245000) * 2654435761)/' local-test.mjs > test.mjs
+          grep -F 's + 245000' test.mjs
+          python3 - <<'PY'
+          import os, pathlib, json
+          options=json.loads(r'''{"base":"fx1-v5-2-terrain/controller.js","far":{"pieces":["apc","apc","apc","drone"]},"middle":{"pieces":["apc","apc","apc","drone"],"index":1},"delay":{"pieces":["apc","apc","apc","drone"],"start":1900},"flex":{"pieces":["apc","apc","scout","scout","drone"]},"trail":{"pieces":["apc","apc","scout","scout","drone"],"start":1600},"route":{"team":"fast","route":true,"stop":0.7},"priority":{"team":"fast","value":48,"stop":0.8,"distribute":35}}''')
+          cfg=options[os.environ['ENTRY']]
+          if isinstance(cfg,str): text=pathlib.Path(cfg).read_text()
+          else:
+              text=pathlib.Path('fx1-v53/navigation.js').read_text()
+              assert 'const CFG={};' in text
+              text=text.replace('const CFG={};','const CFG='+json.dumps(cfg,separators=(',',':'))+';')
+          pathlib.Path('results/controller.js').write_text(text)
+          PY
+          node --check results/controller.js
+          for family in nature city bridge; do
+            node test.mjs results/controller.js --rules s3 --family "$family" --seeds 10 --vs brawler,holder,random,hunter > "results/$family.log"
+            tail -3 "results/$family.log"
+          done
+          python3 - <<'PY'
+          import re,os,json,itertools,pathlib,hashlib
+          summary={}; total=0; opponents=[0]*4; distinct=set()
+          for family in ('nature','city','bridge'):
+              txt=pathlib.Path('results/'+family+'.log').read_text()
+              rows=re.findall(r'(WIN|LOSS|DRAW)\s+vs\s+(\w+)\s+seed\s+(\d+)\s+side\s+(\d+)\s+(\S+)',txt)
+              seeds={s for r,o,s,t,x in rows}
+              names=['brawler','holder','random','hunter']
+              assert len(seeds)==10 and len(rows)==8*10
+              assert distinct.isdisjoint(seeds)
+              distinct.update(seeds)
+              assert {(o,s,t) for r,o,s,t,x in rows}==set(itertools.product(names,seeds,['0','1']))
+              counts=[sum(o==n and r=='WIN' for r,o,s,t,x in rows) for n in names]
+              summary[family]=counts;total+=sum(counts)
+              opponents=[a+b for a,b in zip(opponents,counts)]
+          print('SCORE',json.dumps([os.environ['ENTRY'],total,opponents,summary,hashlib.sha256(str(sorted(distinct)).encode()).hexdigest()[:12]]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wave2-${{ matrix.entry }}
+          path: results/
+          retention-days: 14
