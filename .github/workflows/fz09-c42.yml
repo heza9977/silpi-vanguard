@@ -1,0 +1,27 @@
+name: FZ09 original C42 simulator
+on:
+  push:
+    branches: [fx1/fz09-c42-original]
+  workflow_dispatch:
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node --check fz09/controller.js
+          mkdir -p .bt-sdk results
+          curl -fL --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl -fL --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+      - name: Four opponents
+        run: node .bt-sdk/local-test.mjs fz09/controller.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/
+      - name: Hunter stress
+        run: node .bt-sdk/local-test.mjs fz09/controller.js --rules s3 --seeds 512 --vs hunter --save results/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fz09-results
+          path: results/
