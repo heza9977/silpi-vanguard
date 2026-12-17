@@ -1,0 +1,76 @@
+name: V6.10 Adaptive Hunter and Survival Validation
+
+on:
+  push:
+    branches: [fx1/v610-adaptive-hunter-survival]
+    paths:
+      - "fx1-v610/**"
+      - ".github/workflows/v610-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-v610:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax, roster, and immutable baseline checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check fx1-v610/candidate.js
+          node --check fx1-v610/baseline-v69.js
+          node <<'NODE'
+          const fs = require('fs');
+          const c = fs.readFileSync('fx1-v610/candidate.js', 'utf8');
+          const b = fs.readFileSync('fx1-v610/baseline-v69.js', 'utf8');
+          const m = c.match(/const pick = (\[[^\]]+\])/);
+          if (!m) throw new Error('V6.10 roster not found');
+          const roster = JSON.parse(m[1].replaceAll("'", '"'));
+          if (JSON.stringify(roster) !== JSON.stringify(['drone','drone','missile','missile'])) {
+            throw new Error('V6.10 roster must remain exactly 2 Drone + 2 Missile');
+          }
+          if (!c.includes('const zeroDronePair = drones.length === 0 && carriers.length === 2;')) {
+            throw new Error('V6.10 paired-carrier endgame guard missing');
+          }
+          if (!c.includes('repeatedlyHit') || !c.includes('dynamicLeash')) {
+            throw new Error('V6.10 adaptive anti-air memory missing');
+          }
+          if (!b.includes('V6.9 combined (V6.2): tactical kite')) {
+            throw new Error('Pinned V6.9 baseline file invalid');
+          }
+          console.log('Verified syntax, fixed 2 Drone + 2 Missile roster, adaptive AA memory, paired-carrier endgame, and pinned V6.9 baseline.');
+          NODE
+      - name: Download official Battle.Training simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results/v69-full results/v610-full results/v69-hunter results/v610-hunter
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: V6.9 baseline — four opponents, 96 seeds, both sides
+        run: node .bt-sdk/local-test.mjs fx1-v610/baseline-v69.js --rules s3 --seeds 96 --vs brawler,holder,random,hunter --save results/v69-full/
+      - name: V6.10 candidate — same four opponents, same 96 seeds, both sides
+        run: node .bt-sdk/local-test.mjs fx1-v610/candidate.js --rules s3 --seeds 96 --vs brawler,holder,random,hunter --save results/v610-full/
+      - name: V6.9 Hunter stress test — 384 seeds, both sides
+        run: node .bt-sdk/local-test.mjs fx1-v610/baseline-v69.js --rules s3 --seeds 384 --vs hunter --save results/v69-hunter/
+      - name: V6.10 Hunter stress test — 384 seeds, both sides
+        run: node .bt-sdk/local-test.mjs fx1-v610/candidate.js --rules s3 --seeds 384 --vs hunter --save results/v610-hunter/
+      - name: Upload V6.9 and V6.10 comparison results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v610-comparison-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
