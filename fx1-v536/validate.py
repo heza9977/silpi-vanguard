@@ -14,9 +14,11 @@ N_S3 = 32
 N_S2 = 96
 OUT = Path("results")
 ENTRY = os.environ["ENTRY"]
-assert ENTRY in ("candidate", "v535", "repo-controller")
+assert ENTRY in ("candidate", "v535", "repo-controller", "v6-live")
 if ENTRY == "repo-controller":
     file = Path("controller.js")
+elif ENTRY == "v6-live":
+    file = Path("fx1-v536/active-v6-v27.js")
 elif ENTRY == "v535":
     file = Path("fx1-v535/candidate.js")
 else:
