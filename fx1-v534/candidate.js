@@ -393,7 +393,7 @@ globalThis.controller={
       if(route&&dist(u.x,u.y,...goal)<=route.obj.radius*(CFG.stop||1))goal=null;
       const escape=incomingEscape(u,o.incoming);
       if(escape)goal=escape;
-      move(u,goal,order,route?.field);orders.push(order);
+      move(u,goal,order,escape?null:route?.field);orders.push(order);
     }
     return {units:orders};
   }
