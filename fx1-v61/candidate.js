@@ -902,3 +902,4 @@ globalThis.controller = {
     return { units: orders };
   }
 };
+// V6.1 simulation trigger: candidate unchanged; validation only.
