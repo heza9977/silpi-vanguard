@@ -6,7 +6,7 @@ on:
       fx1_ref:
         description: "FX1 experiment branch to test"
         required: true
-        default: "fx1/experiment-baseline"
+        default: "fx1/v610-baseline"
         type: string
       seeds:
         description: "Deterministic seeds per opponent"
