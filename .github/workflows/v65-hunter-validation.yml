@@ -1,0 +1,52 @@
+name: V6.5 Split-Flank Hunter Validation
+
+on:
+  push:
+    branches: [fx1/v65-split-flank-objective]
+    paths: ['fx1-v65/candidate.js', '.github/workflows/v65-hunter-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hunter-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax and roster check
+        run: |
+          set -euo pipefail
+          node --check fx1-v65/candidate.js
+          node <<'NODE'
+          const fs=require('fs'); const s=fs.readFileSync('fx1-v65/candidate.js','utf8');
+          const m=s.match(/const pick = (\[[^\]]+\])/);
+          if(!m) throw Error('Roster not found');
+          const roster=JSON.parse(m[1].replaceAll("'",'"'));
+          if(JSON.stringify(roster)!==JSON.stringify(['drone','drone','missile','missile'])) throw Error('Roster mismatch');
+          if(!s.includes('V6.5: split-flank approach')) throw Error('Split-flank doctrine missing');
+          console.log('Syntax and fixed 2 Drone + 2 Missile roster verified.');
+          NODE
+      - name: Download official simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: Run Hunter-focused 384-seed evaluation
+        run: node .bt-sdk/local-test.mjs fx1-v65/candidate.js --rules s3 --seeds 384 --vs hunter --save results/
+      - name: Upload replay and metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v65-hunter-384-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
