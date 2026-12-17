@@ -305,11 +305,7 @@ function engineerDoctrine(u,o,order){
   const activeSmoke=(o.smokes||[]).some(s=>s.until>tickCounter&&dist(s.x,s.y,u.x,u.y)<(s.radius||smokeRadius)+smokeRadius*0.35);
   const allies=(o.units||[]).filter(a=>a.alive&&a.side===side&&a.id!==u.id&&dist(a.x,a.y,u.x,u.y)<smokeRadius*0.8);
   const missileThreat=(o.contacts||[]).some(c=>c.kind==='missile'&&dist(c.x,c.y,u.x,u.y)<(rules.units.missile.gun.maxRange||40*FP));
-  const incomingNear=(o.incoming||[]).some(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)&&
-    Number.isFinite(s.ticks)&&s.ticks<=30&&
-    (dist(s.x,s.y,u.x,u.y)<smokeRadius*1.25||
-     allies.some(a=>dist(s.x,s.y,a.x,a.y)<smokeRadius)));
-  if(charges.smoke>0&&!activeSmoke&&allies.length&&(missileThreat||incomingNear)){
+  if(charges.smoke>0&&!activeSmoke&&allies.length&&missileThreat){
     order.ability='smoke';
     return;
   }
@@ -363,7 +359,7 @@ function incomingEscape(u,incoming) {
     if(!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.ticks))continue;
     const d=dist(u.x,u.y,s.x,s.y);
     const radius=(rules.units[u.kind]?.radius||FP/2)+3.8*FP;
-    if(s.ticks<=30&&d<radius){
+    if(s.ticks<=25&&d<radius){
       const urgency=d+Math.max(0,s.ticks)*FP*0.08;
       if(urgency<score){score=urgency;threat=s;}
     }
