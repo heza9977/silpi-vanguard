@@ -931,3 +931,5 @@ globalThis.controller = {
 // V6.1 simulation trigger: candidate unchanged; validation only.
 
 // V6.2 Hunter-focused validation trigger; no behavior change.
+
+// Trigger V6.3 Hunter validation.
