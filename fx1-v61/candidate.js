@@ -1,9 +1,4 @@
-// SILPI V6.1 — Adaptive Drone-Missile Doctrine, derived directly from V6 v27.js
-// Immutable roster: 2 drone + 2 missile. No APC/MBT/Scout/Engineer substitutions.
-// V6.1 change: dynamic anti-air suppression priority when friendly drones are exposed,
-// while preserving V6 lock continuity, single-fire reservations, synchronized volleys,
-// phalanx screen, pathfinding, and fallback behavior.
-// NOT ranked-validated; candidate only.
+// C4ISR Tactical Controller v27 — Season 3 "Apex Overwatch v7 — Hiii-Doctrine" (s3.0.1)
 // Modular upgrades over v26 (c41-v26) integrating Rank #1 hiii-2255 tactics:
 // 1. Parallel-Lock + Single-Fire Execution: Both carriers lock targets <= dmg (e.g. 30HP drones)
 //    in parallel as LoS backup, using true rules.units[kind].hp at fire time so only 1 carrier
@@ -495,13 +490,9 @@ globalThis.controller = {
         else if (c.kind === "drone") score += 275;
         else if (c.kind === "apc") score += 195;
         else score += 135;
-        // V6.1 adaptive threat weighting mirrors squad focus for carrier decisions.
+        // V6.1 adaptive screen: prioritize enemy anti-air while friendly drones are alive.
         if (drones.length > 0 && (rules.units[c.kind]?.gun?.antiAir || c.kind === "missile")) score += 115;
         if (enemyHasBrawler && (c.kind === "apc" || c.kind === "brawler")) score += 45;
-        // V6.1: when our drone screen is under pressure, suppress the enemy AA
-        // platform threatening it instead of allowing the carriers to tunnel on armor.
-        if (drones.length > 0 && (rules.units[c.kind]?.gun?.antiAir || c.kind === "missile")) fs += 115;
-        if (enemyHasBrawler && (c.kind === "apc" || c.kind === "brawler")) fs += 45;
         if (realHp <= 68) score += 130;
         if (inSmoke) score -= 260;
         score -= (ENABLE_T1_SINGLE_FIRE ? inflight : reserved) * 2.5;
