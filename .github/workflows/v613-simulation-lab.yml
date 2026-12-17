@@ -1,0 +1,90 @@
+name: FX1 Simulation Lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      fx1_ref:
+        description: "FX1 experiment branch to test"
+        required: true
+        default: "fx1/experiment-baseline"
+        type: string
+      seeds:
+        description: "Deterministic seeds per opponent"
+        required: true
+        default: "20"
+        type: string
+      rules:
+        description: "Battle.Training ruleset"
+        required: true
+        type: choice
+        options:
+          - s3
+          - s2
+        default: s3
+  push:
+    branches:
+      - "fx1/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "fx1/**"
+      - "docs/**"
+      - ".github/workflows/fx1-simulation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fx1-simulation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulate-fx1:
+    name: Test FX1 candidate (no ranked deployment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout FX1 experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.fx1_ref || github.event.pull_request.head.sha || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download official Battle.Training simulator
+        run: |
+          mkdir -p .bt-sdk results
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+
+      - name: Run FX1 against official house styles
+        run: |
+          if [ -f fx1-v613/controller.js ]; then
+            CANDIDATE=fx1-v612/controller.js
+          elif [ -f fx1/controller.js ]; then
+            CANDIDATE=fx1/controller.js
+          elif [ -f fx1-v534/candidate.js ]; then
+            CANDIDATE=fx1-v534/candidate.js
+          elif [ -f fx1-v533/candidate.js ]; then
+            CANDIDATE=fx1-v533/candidate.js
+          else
+            echo "No recognized FX1 candidate file found" >&2
+            exit 1
+          fi
+          echo "Testing $CANDIDATE"
+          node .bt-sdk/local-test.mjs "$CANDIDATE" --rules ${{ inputs.rules || 's3' }} --seeds ${{ inputs.seeds || '20' }} --vs brawler,holder,random,hunter --save results/
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fx1-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
