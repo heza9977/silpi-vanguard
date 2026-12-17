@@ -34,6 +34,6 @@ The public Battle.Training bot API currently reports active V6 as using the four
 ## Promotion gate
 - V5.3.6 must beat V5.3.5 and the exact active V6 source on identical paired samples.
 - It must reach at least 730/768 (95%) under each ruleset and have no severe map/opponent regression.
-- Until `v27.js` is available and tested, no claim that V5.3.6 beats active V6 and no deployment are permitted.
+- V5.3.6 is now compared directly with the user-provided v27.js source on identical seeds; no deployment is permitted until the paired reports pass.
 - 730/768 (95%) is the stretch target.
 - A simulator pass is not proof of live/ranked superiority. Do not merge, upload, or deploy automatically.
