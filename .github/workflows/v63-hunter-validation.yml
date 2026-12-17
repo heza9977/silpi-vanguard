@@ -1,0 +1,52 @@
+name: V6.3 Hunter Counter Validation
+
+on:
+  push:
+    branches: [fx1/v63-hunter-counter]
+    paths: ['fx1-v63/candidate.js', '.github/workflows/v63-hunter-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hunter-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax and roster check
+        run: |
+          set -euo pipefail
+          node --check fx1-v63/candidate.js
+          node <<'NODE'
+          const fs=require('fs'); const s=fs.readFileSync('fx1-v63/candidate.js','utf8');
+          const m=s.match(/const pick = (\[[^\]]+\])/);
+          if(!m) throw Error('Roster not found');
+          const roster=JSON.parse(m[1].replaceAll("'",'"'));
+          if(JSON.stringify(roster)!==JSON.stringify(['drone','drone','missile','missile'])) throw Error('Roster mismatch');
+          if(!s.includes('V6.3 Hunter counter')) throw Error('Hunter priority patch missing');
+          console.log('Syntax and 2 Drone + 2 Missile verified');
+          NODE
+      - name: Download official simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: Run Hunter-focused 384-seed evaluation
+        run: node .bt-sdk/local-test.mjs fx1-v63/candidate.js --rules s3 --seeds 384 --vs hunter --save results/
+      - name: Upload replay and metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v63-hunter-384-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
