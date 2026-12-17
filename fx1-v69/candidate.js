@@ -997,3 +997,5 @@ globalThis.controller = {
 // Trigger isolated V6.7 Hunter evaluation.
 
 // V6.9 combines V6.2 tactical kiting with V6.7 hill-control and missile-spacing doctrines.
+
+// Trigger isolated combined V6.2 + V6.7 Hunter evaluation.
