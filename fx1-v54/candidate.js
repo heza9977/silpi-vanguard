@@ -3,6 +3,7 @@
 // Keep this file isolated from the root controller.js until approved.
 //
 // Safety: no network calls, credentials, filesystem access, or external dependencies.
+// V5.4 frozen experiment: terrain-cost allocation, survivor objective focus, and lock hysteresis.
 // Uses only the Battle.Training controller hooks and observation fields already used
 // by the current repository controller.
 
