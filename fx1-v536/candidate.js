@@ -1,5 +1,5 @@
 // SILPI VANGUARD FX1 V5.3.6 — adaptive Hunter/Holder counter doctrine
-// Derived from the repository baseline. Experimental and NOT ranked-validated.
+// Derived from V5.3.5. Experimental and NOT ranked-validated; paired against V5.3.5 and V6.
 // Keep this file isolated from the root controller.js until approved.
 //
 // Safety: no network calls, credentials, filesystem access, or external dependencies.
