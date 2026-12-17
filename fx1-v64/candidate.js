@@ -937,3 +937,5 @@ globalThis.controller = {
 // V6.2 Hunter-focused validation trigger; no behavior change.
 
 // Trigger V6.3 Hunter validation.
+
+// Trigger isolated rear-flank Hunter evaluation.
