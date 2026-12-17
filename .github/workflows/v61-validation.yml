@@ -1,0 +1,45 @@
+name: V6.1 Adaptive Drone Missile Validation
+
+on:
+  push:
+    branches: [fx1/v61-adaptive-drone-missile]
+    paths: ['fx1-v61/candidate.js', '.github/workflows/v61-validation.yml']
+  pull_request:
+    branches: [main]
+    paths: ['fx1-v61/candidate.js', '.github/workflows/v61-validation.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  static-and-roster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: node --check fx1-v61/candidate.js
+      - name: Enforce immutable V6 roster
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('fs');
+          const s = fs.readFileSync('fx1-v61/candidate.js','utf8');
+          const m = s.match(/const pick = (\[[^\]]+\])/);
+          if (!m) throw new Error('Draft roster not found');
+          const roster = JSON.parse(m[1].replaceAll("'", '"'));
+          const expected = ['drone','drone','missile','missile'];
+          if (JSON.stringify(roster) !== JSON.stringify(expected)) {
+            throw new Error('Roster changed: ' + JSON.stringify(roster));
+          }
+          if (/\b(apc|mbt|scout|engineer)\b/.test(m[1])) {
+            throw new Error('Forbidden roster substitution detected');
+          }
+          console.log('V6.1 roster verified: 2 drone + 2 missile.');
+          NODE
