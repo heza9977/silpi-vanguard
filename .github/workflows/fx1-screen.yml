@@ -1,4 +1,4 @@
-name: Silpi FX1 95 - trial
+name: Silpi FX1 95 - circuit
 on:
   push:
     branches: [fx1/v53-simulator]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: ["a","edge","mid","fast","inset"]
+        entry: ["a","loop","short","run","cityloop"]
     env:
       ENTRY: ${{ matrix.entry }}
     steps:
@@ -32,22 +32,22 @@ jobs:
           e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
           007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
           HASH
-          sed 's/(s \* 2654435761)/((s + 315000) * 2654435761)/' local-test.mjs > test.mjs
-          grep -F 's + 315000' test.mjs
+          sed 's/(s \* 2654435761)/((s + 325000) * 2654435761)/' local-test.mjs > test.mjs
+          grep -F 's + 325000' test.mjs
           python3 - <<'PY'
           import os, pathlib, json
-          options=json.loads(r'''{"a":"fx1-v53/candidate.js","edge":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.88},"mid":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.45},"fast":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.68,"plan":45},"inset":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.6},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"disk":0.82,"stop":0.6}}''')
+          options=json.loads(r'''{"a":"fx1-v53/candidate.js","loop":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.56},"short":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.32,"ahead":true},"run":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.72,"disk":0.82},"cityloop":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"adjust":75},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.53,"disk":0.5,"ahead":true}}''')
           cfg=options[os.environ['ENTRY']]
           if isinstance(cfg,str): text=pathlib.Path(cfg).read_text()
           else:
-              text=pathlib.Path('fx1-v53/disk.js').read_text()
+              text=pathlib.Path('fx1-v53/circuit.js').read_text()
               assert 'const CFG={};' in text
               text=text.replace('const CFG={};','const CFG='+json.dumps(cfg,separators=(',',':'))+';')
           pathlib.Path('results/controller.js').write_text(text)
           PY
           node --check results/controller.js
           for family in nature city bridge; do
-            node test.mjs results/controller.js --rules s3 --family "$family" --seeds 12 --vs brawler,holder,random,hunter > "results/$family.log"
+            node test.mjs results/controller.js --rules s3 --family "$family" --seeds 10 --vs brawler,holder,random,hunter > "results/$family.log"
             tail -7 "results/$family.log"
           done
           python3 - <<'PY'
@@ -56,11 +56,11 @@ jobs:
           for family in ('nature','city','bridge'):
               txt=pathlib.Path('results/'+family+'.log').read_text()
               assert 'REFUSED:' not in txt and 'tick errors 0 in 0/' in txt and 'matches aborted 0' in txt
-              assert 'replays verified 96/96' in txt
+              assert 'replays verified 80/80' in txt
               rows=re.findall(r'(WIN|LOSS|DRAW)\s+vs\s+(\w+)\s+seed\s+(\d+)\s+side\s+(\d+)\s+(\S+)',txt)
               seeds={s for r,o,s,t,x in rows}
               names=['brawler','holder','random','hunter']
-              assert len(seeds)==12 and len(rows)==8*12
+              assert len(seeds)==10 and len(rows)==8*10
               assert distinct.isdisjoint(seeds)
               distinct.update(seeds)
               assert {(o,s,t) for r,o,s,t,x in rows}==set(itertools.product(names,seeds,['0','1']))
@@ -74,6 +74,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: trial-${{ matrix.entry }}
+          name: circuit-${{ matrix.entry }}
           path: results/
           retention-days: 14
