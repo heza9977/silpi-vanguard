@@ -11,7 +11,7 @@ permissions:
 jobs:
   maps:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -60,10 +60,13 @@ jobs:
               assert report['games']==768
               return report
           a,b,c=read('candidate'),read('v535'),read('v6')
-          assert a['map_digest']==b['map_digest']==c['map_digest']
-          print('V5.3.6', a['wins'], 'V5.3.5', b['wins'], 'V6', c['wins'], 'maps', a['map_digest'])
-          print('V5.3.6 vs V5.3.5:', a['wins']-b['wins'], 'wins')
-          print('V5.3.6 vs V6:', a['wins']-c['wins'], 'wins')
-          print('V5.3.6 simulator threshold', 'MET' if a['threshold_met'] else 'BELOW')
+          for rule in ('s3','s2'):
+              assert a[rule]['map_digest']==b[rule]['map_digest']==c[rule]['map_digest']
+              print(rule, 'V5.3.6', a[rule]['wins'], '/', a[rule]['games'],
+                    'V5.3.5', b[rule]['wins'], 'V6', c[rule]['wins'])
+              print(rule, 'V5.3.6 delta vs V5.3.5:', a[rule]['wins']-b[rule]['wins'],
+                    'vs V6:', a[rule]['wins']-c[rule]['wins'])
+          print('Both rulesets >=92%:', a['threshold_met'])
+          print('Simulation only. No release action.')
           print('Simulation only. No release action.')
           PY
