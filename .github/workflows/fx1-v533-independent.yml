@@ -1,0 +1,67 @@
+name: Silpi FX1 independent S3 validation
+on:
+  push:
+    branches: [fx1/v533-objective-reactivity]
+    paths: ['fx1-v533/candidate.js']
+  pull_request:
+    branches: [main]
+    paths: ['fx1-v533/candidate.js', '.github/workflows/fx1-v533-independent.yml', 'fx1-v533/validate.py']
+permissions:
+  contents: read
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: [candidate, v6]
+    env:
+      ENTRY: ${{ matrix.entry }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test new maps in both starting positions
+        run: |
+          set -euo pipefail
+          mkdir results
+          for n in arena-sim local-test; do curl -fsSL --retry 2 "https://api.battle.training/sdk/$n.mjs" -o "$n.mjs"; done
+          sha256sum -c <<'HASH'
+          e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
+          007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
+          HASH
+          python3 fx1-v533/validate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-${{ matrix.entry }}
+          path: results/
+          retention-days: 30
+  compare:
+    runs-on: ubuntu-latest
+    needs: maps
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: validation-*
+          path: audit
+      - name: Compare complete paired samples
+        run: |
+          python3 - <<'PY'
+          import os, json, pathlib
+          def read(name):
+              report=json.loads(pathlib.Path(f'audit/validation-{name}/audit.json').read_text())
+              assert report['entry']==name and report['commit']==os.environ['GITHUB_SHA']
+              assert report['games']==768
+              return report
+          a,b=read('candidate'),read('v6')
+          assert a['map_digest']==b['map_digest']
+          print('FX1', a['wins'], 'V6', b['wins'], 'maps', a['map_digest'])
+          print('FX1 simulator threshold', 'MET' if a['threshold_met'] else 'BELOW')
+          print('Simulation only. No release action.')
+          PY
