@@ -381,3 +381,5 @@ globalThis.controller = {
     return {units:orders};
   }
 };
+
+// V6.12 paired validation trigger; strategy source remains a fresh unified implementation.
