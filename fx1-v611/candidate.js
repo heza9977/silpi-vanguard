@@ -1012,3 +1012,5 @@ globalThis.controller = {
 
 // Trigger isolated combined V6.2 + V6.7 Hunter evaluation.
 // V6.10: repeated-hit adaptive Drone leash; Hunter-independent paired Missile endgame.
+
+// Trigger V6.11 paired validation against immutable V6.10 baseline.
