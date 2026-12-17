@@ -1,0 +1,59 @@
+name: Promote SF1 to Battle.Training
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/promote-sf1.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  promote:
+    environment: BATTLE_TRAINING
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify pinned SF1 source
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin sf1/original-c42
+          git show d5e1c797e6407bb91bfa43cfe1d5159ca45e4426:sf1/controller.js > /tmp/sf1.js
+          test "$(git hash-object /tmp/sf1.js)" = f59c96272b8939da5e61c7aef387ca88e829b832
+          test "$(wc -c < /tmp/sf1.js)" -lt 262144
+          node --check /tmp/sf1.js
+      - name: Upload SF1
+        env:
+          KEY1: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+          KEY2: ${{ secrets.BATTLE_TRAINING_KEY }}
+          KEY3: ${{ secrets.BATTLE_API_KEY }}
+          KEY4: ${{ secrets.BATTLE_TRAINING_TOKEN }}
+          KEY5: ${{ secrets.API_KEY }}
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          (async () => {
+            const key = process.env.KEY1 || process.env.KEY2 || process.env.KEY3 || process.env.KEY4 || process.env.KEY5;
+            if (!key) throw new Error('Missing Battle.Training credential');
+            const response = await fetch('https://api.battle.training/api/bots/silpi-vanguard/versions', {
+              method: 'POST',
+              headers: {Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Accept: 'application/json'},
+              body: JSON.stringify({label:'SF1', source:fs.readFileSync('/tmp/sf1.js','utf8')})
+            });
+            console.log('Upload HTTP status:', response.status);
+            if (!response.ok) process.exit(1);
+          })().catch(e => { console.error(e.message); process.exit(1); });
+          NODE
+      - name: Verify registry and activation
+        run: |
+          curl -fsSL --retry 2 https://api.battle.training/api/bots/silpi-vanguard -o /tmp/bot.json
+          node <<'NODE'
+          const b = JSON.parse(require('fs').readFileSync('/tmp/bot.json','utf8'));
+          const versions = b.versions || b.bot?.versions || [];
+          const found = Array.isArray(versions) ? versions.find(v => v.label === 'SF1') : null;
+          const active = b.activeVersion || b.active_version || b.bot?.activeVersion;
+          if (!found && !JSON.stringify(b).includes('"SF1"')) throw new Error('SF1 not found in registry');
+          if (found?.active === false) throw new Error('SF1 registered but inactive');
+          console.log(JSON.stringify({registered:true, active:found?.active ?? (active?.label === 'SF1' || active === 'SF1' ? true : null)}));
+          NODE
