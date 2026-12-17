@@ -24,6 +24,13 @@ on:
   push:
     branches:
       - "fx1/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "fx1/**"
+      - "docs/**"
+      - ".github/workflows/fx1-simulation.yml"
 
 permissions:
   contents: read
@@ -41,7 +48,7 @@ jobs:
       - name: Checkout FX1 experiment branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.fx1_ref || github.ref }}
+          ref: ${{ inputs.fx1_ref || github.event.pull_request.head.sha || github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
