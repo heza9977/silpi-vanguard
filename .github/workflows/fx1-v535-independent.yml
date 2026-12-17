@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: [candidate, v535, repo-controller]
+        entry: [candidate, v535, v6-live]
     env:
       ENTRY: ${{ matrix.entry }}
     steps:
@@ -59,15 +59,15 @@ jobs:
               assert report['entry']==name and report['commit']==os.environ['GITHUB_SHA']
               assert report['games']==768
               return report
-          a,b,c=read('candidate'),read('v535'),read('repo-controller')
+          a,b,c=read('candidate'),read('v535'),read('v6-live')
           for rule in ('s3','s2'):
               assert a[rule]['map_digest']==b[rule]['map_digest']==c[rule]['map_digest']
               print(rule, 'V5.3.6', a[rule]['wins'], '/', a[rule]['games'],
-                    'V5.3.5', b[rule]['wins'], 'repo controller (not verified live V6)', c[rule]['wins'])
+                    'V5.3.5', b[rule]['wins'], 'active V6 v27.js', c[rule]['wins'])
               print(rule, 'V5.3.6 delta vs V5.3.5:', a[rule]['wins']-b[rule]['wins'],
                     'vs V6:', a[rule]['wins']-c[rule]['wins'])
           print('Both rulesets >=95%:', a['threshold_met'])
-          print('Live V6 source comparison is NOT included; repository controller.js is only a local comparator.')
+          print('Active V6 source is the exact user-provided v27.js, pinned in fx1-v536/active-v6-v27.js.')
           print('Simulation only. No release action.')
           print('Simulation only. No release action.')
           PY
