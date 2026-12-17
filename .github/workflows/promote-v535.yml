@@ -33,14 +33,21 @@ jobs:
 
       - name: Upload V5.3.5 and run official smoke test
         env:
-          BATTLE_TRAINING_API_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+          KEY_BATTLE_TRAINING_API_KEY: ${{ secrets.BATTLE_TRAINING_API_KEY }}
+          KEY_BATTLE_TRAINING_KEY: ${{ secrets.BATTLE_TRAINING_KEY }}
+          KEY_BATTLE_API_KEY: ${{ secrets.BATTLE_API_KEY }}
+          KEY_BATTLE_TRAINING_TOKEN: ${{ secrets.BATTLE_TRAINING_TOKEN }}
+          KEY_API_KEY: ${{ secrets.API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
+          export BATTLE_TRAINING_API_KEY="${KEY_BATTLE_TRAINING_API_KEY:-${KEY_BATTLE_TRAINING_KEY:-${KEY_BATTLE_API_KEY:-${KEY_BATTLE_TRAINING_TOKEN:-${KEY_API_KEY:-}}}}}"
           if [[ -z "${BATTLE_TRAINING_API_KEY:-}" ]]; then
-            echo "::error::Repository secret BATTLE_TRAINING_API_KEY is not configured."
+            echo "::error::No recognized Battle.Training secret name was found in the selected GitHub environment or repository scope."
+            echo "Checked secret names: BATTLE_TRAINING_API_KEY, BATTLE_TRAINING_KEY, BATTLE_API_KEY, BATTLE_TRAINING_TOKEN, API_KEY."
             exit 1
           fi
+          echo "Battle.Training credential detected; value is masked and will not be printed."
           node <<'NODE'
           const fs = require('fs');
           (async () => {
