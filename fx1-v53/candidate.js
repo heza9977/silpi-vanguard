@@ -166,7 +166,7 @@ const settings={
       "scout"
     ],
     "local": 220,
-    "adjust": 120
+    "adjust": 150
   }
 };
 let CFG={};
