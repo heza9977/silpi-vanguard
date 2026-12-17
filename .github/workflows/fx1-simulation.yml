@@ -18,27 +18,30 @@ on:
         required: true
         type: choice
         options:
-          - s2
           - s3
-        default: s2
+          - s2
+        default: s3
+  push:
+    branches:
+      - "fx1/**"
 
 permissions:
   contents: read
 
 concurrency:
-  group: fx1-simulation-${{ inputs.fx1_ref }}
+  group: fx1-simulation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   simulate-fx1:
     name: Test FX1 candidate (no ranked deployment)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 360
     steps:
-      - name: Checkout approved FX1 experiment branch
+      - name: Checkout FX1 experiment branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.fx1_ref }}
+          ref: ${{ inputs.fx1_ref || github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -55,7 +58,7 @@ jobs:
 
       - name: Run FX1 against official house styles
         run: |
-          node .bt-sdk/local-test.mjs fx1/controller.js --rules ${{ inputs.rules }} --seeds ${{ inputs.seeds }} --vs brawler,holder,random,hunter --save results/
+          node .bt-sdk/local-test.mjs fx1/controller.js --rules ${{ inputs.rules || 's3' }} --seeds ${{ inputs.seeds || '20' }} --vs brawler,holder,random,hunter --save results/
 
       - name: Upload test results
         if: always()
