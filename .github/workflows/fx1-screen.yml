@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: ["a","loop","short","run","cityloop"]
+        entry: ["a","loop","short","run","cityloop","comeback"]
     env:
       ENTRY: ${{ matrix.entry }}
     steps:
@@ -36,7 +36,7 @@ jobs:
           grep -F 's + 325000' test.mjs
           python3 - <<'PY'
           import os, pathlib, json
-          options=json.loads(r'''{"a":"fx1-v53/candidate.js","loop":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.56},"short":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.32,"ahead":true},"run":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.72,"disk":0.82},"cityloop":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"adjust":75},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.53,"disk":0.5,"ahead":true}}''')
+          options=json.loads(r'''{"a":"fx1-v53/candidate.js","loop":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.56},"short":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.32,"ahead":true},"run":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.72,"disk":0.82},"cityloop":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35},"city":{"adjust":75},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220},"orbit":0.53,"disk":0.5,"ahead":true},"comeback":{"nature":{"pieces":["apc","mbt","apc","scout"],"bias":35,"adjust":75},"city":{"pieces":["apc","mbt","apc","scout"],"bias":34,"stop":0.8,"adjust":75},"bridge":{"pieces":["apc","mbt","apc","scout"],"local":220,"adjust":120}}}''')
           cfg=options[os.environ['ENTRY']]
           if isinstance(cfg,str): text=pathlib.Path(cfg).read_text()
           else:
