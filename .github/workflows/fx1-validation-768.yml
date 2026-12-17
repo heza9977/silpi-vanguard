@@ -1,0 +1,99 @@
+name: FX1 independent 768-game validation
+
+on:
+  push:
+    branches:
+      - "fx1/validation-768"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fx1-validation-768
+  cancel-in-progress: false
+
+jobs:
+  paired-768:
+    name: Paired baseline vs FX1 — 768 games each
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout isolated FX1 candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download official Battle.Training simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results/baseline results/fx1
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+          node --version
+
+      - name: Syntax-check both controllers
+        run: |
+          node --check controller.js
+          node --check fx1/controller.js
+
+      - name: Run baseline on 96 seeds per opponent (768 games)
+        run: |
+          node .bt-sdk/local-test.mjs controller.js --rules s3 --seeds 96 --vs brawler,holder,random,hunter --save results/baseline/ 2>&1 | tee results/baseline.log
+
+      - name: Run FX1 on the identical 96 seeds per opponent (768 games)
+        run: |
+          node .bt-sdk/local-test.mjs fx1/controller.js --rules s3 --seeds 96 --vs brawler,holder,random,hunter --save results/fx1/ 2>&1 | tee results/fx1.log
+
+      - name: Verify sample size, paired seeds, and calculate win rate
+        run: |
+          python3 - <<'PY'
+          import re, pathlib, itertools, json
+          root = pathlib.Path("results")
+          def read(label):
+              data = (root / f"{label}.log").read_text(errors="replace")
+              rows = re.findall(r'(WIN|LOSS|DRAW)\s+vs\s+(brawler|holder|random|hunter)\s+seed\s+(\d+)\s+side\s+(\d+)', data, re.I)
+              rows = [(r.upper(), o.lower(), s, t) for r,o,s,t in rows]
+              keys = {(o,s,t) for _,o,s,t in rows}
+              seeds = {s for _,_,s,_ in rows}
+              expected = set(itertools.product(["brawler","holder","random","hunter"], seeds, ["0","1"]))
+              if len(rows) != 768 or len(seeds) != 96 or keys != expected:
+                  raise SystemExit(f"{label}: expected 768 unique game outcomes / 96 seeds per opponent; got rows={len(rows)}, seeds={len(seeds)}, keys={len(keys)}")
+              wins = sum(r == "WIN" for r,_,_,_ in rows)
+              losses = sum(r == "LOSS" for r,_,_,_ in rows)
+              draws = sum(r == "DRAW" for r,_,_,_ in rows)
+              rate = wins / len(rows)
+              return {"games":len(rows),"wins":wins,"losses":losses,"draws":draws,"win_rate":round(rate*100,3),"keys":keys}
+          baseline = read("baseline")
+          fx1 = read("fx1")
+          if baseline["keys"] != fx1["keys"]:
+              raise SystemExit("Baseline and FX1 seed/side/opponent sets are not paired identically")
+          summary = {
+              "ruleset":"s3",
+              "opponents":["brawler","holder","random","hunter"],
+              "seeds_per_opponent":96,
+              "games_per_controller":768,
+              "baseline":{k:v for k,v in baseline.items() if k!="keys"},
+              "fx1":{k:v for k,v in fx1.items() if k!="keys"},
+              "target_win_rate_percent":95,
+              "target_wins_minimum":730,
+              "fx1_meets_target":fx1["wins"]>=730
+          }
+          (root/"validation-summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+          print(json.dumps(summary,indent=2))
+          PY
+
+      - name: Upload logs, replays, and validation summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fx1-independent-768-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
