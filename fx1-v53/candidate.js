@@ -144,7 +144,8 @@ const settings={
       "apc",
       "scout"
     ],
-    "bias": 35
+    "bias": 35,
+    "adjust": 75
   },
   "city": {
     "pieces": [
@@ -154,7 +155,8 @@ const settings={
       "scout"
     ],
     "bias": 34,
-    "stop": 0.8
+    "stop": 0.8,
+    "adjust": 75
   },
   "bridge": {
     "pieces": [
@@ -163,7 +165,8 @@ const settings={
       "apc",
       "scout"
     ],
-    "local": 220
+    "local": 220,
+    "adjust": 75
   }
 };
 let CFG={};
