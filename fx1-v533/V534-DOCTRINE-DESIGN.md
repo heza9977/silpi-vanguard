@@ -94,3 +94,34 @@ Keep V5.3.3 untouched as rollback baseline. Each V5.3.4 experiment changes one t
 ## Conclusion
 
 The strongest evidence says: preserve terrain navigation and APC objective leverage; concentrate new analysis on Bridge-Hunter survival and City-Holder objective lock; add replay-state telemetry before writing new combat code. V5.3.4 is a research target, not yet a tested or winning release.
+
+
+## 7. Additional official S3 mechanics and tactical implications
+
+The current official docs describe Season 3 as `s3.0.1`, a patch over `s3.0.0` that changes only the map mix. The validation logs show the family-isolated local SDK reporting `s3.0.0`; the official workflow pins the SDK files by SHA-256. Verify the actual `rulesHash` in every future audit and keep the same SDK hash for candidate and V6.
+
+### Map-family doctrine
+- **Nature:** forest halves ground movement speed and attenuates sensors along sight lines. A route that is shortest in tile count may be slower or provide poor vision. Evaluate sensor exposure and firing lanes as well as terrain travel cost. The candidate's terrain-speed Dijkstra is worth preserving, but it does not optimize firing height/cover.
+- **City:** buildings are impassable; diagonal corner cutting is invalid. Wreck smoke and engineer smoke block LOS. V5.3.3's measured building/corner blockage is low (0.5%), so focus on contested-point tactics, smoke-aware routing, and safe direct-fire lanes rather than replacing its pathfinder.
+- **Giant Bridge:** the mid-span is the weight-3 objective; bridgeheads are weight 1. Bridge splash can destroy bridge sections. The team must contest the mid-span without stacking all ground hulls in one choke or exposing APCs to concentrated fire. V5.3.3's Bridge/Hunter result (48/64) and 15 eliminated losses are the strongest evidence for this focus.
+
+### Unit and matchup implications
+- **Hunter:** Missile + MBT + Drone + Scout. Drone has 36-tile sensors and can feed the missile carrier's lock; missile has 70 damage, 6–40 tile range and a 50-tick lock in current S3 docs. A Hunter counter must measure lock uptime and identify whether the missile carrier or its spotter is the better first target. Current V5.3.3 scores missile contacts as high priority but gives no explicit spotter-denial rule and does not use a drone of its own.
+- **Holder:** APC + MBT + Engineer + Scout. The engineer can smoke the approach and mine a ford; smoke blocks ground and drone LOS, and mines can immobilize tracks. Current V5.3.3 has no engineer, no smoke deployment, and does not read `o.smokes` or `o.mines`. The 14 Holder `hill_locked` losses justify studying smoke/approach and point contest duration, not blindly charging the heaviest objective.
+- **Brawler:** two MBTs plus two Scouts rush nearest contacts. Current V5.3.3 beats this style 186/192 overall, so avoid spending the first V5.3.4 experiment on Brawler-specific logic unless held-out tests reveal regression.
+- **Random:** 183/192 wins. It is not the priority weakness.
+
+### Direct-fire and survival details
+- S3 has friendly fire for direct ballistic shells. V5.3.3's firing code checks aim/range/reload but does not test friendly hulls along the predicted shell segment. Add a firing-lane check before altering target priorities.
+- MBT ammunition is finite (18 rounds) in S3; candidate code should use the observed `ammo` and avoid wasteful long-range shots when line-of-fire is obstructed.
+- Scout gun is fixed to the hull; steering changes its gun direction. The current controller moves toward objectives while aiming, so measure Scout hit rate while turning versus steady firing. APC and MBT have independent turrets.
+- Direct shells are blocked by exact terrain/height/ruins; candidate route fields use terrain movement speed, not a tactical firing-position or LOS heatmap. A future map planner should score cover, elevation advantage, enemy LOS, friendly firing lanes, and safe approaches separately from objective travel.
+- Objective ownership is debounced and a `hill_locked` result means the score lead is mathematically uncatchable under the engine's comeback test. The telemetry should track score-rate and remaining available objective value, not merely the delayed `owner` field.
+
+### Draft hypotheses, not conclusions
+The current APC + MBT + APC + Scout draft spends the full 12-point budget and doubles objective capture on two units. This likely explains why FX1 can win despite lower damage than V6. Its trade-off is weaker long-range reach and no dedicated spotter/missile pair. Test a controlled matrix, for example:
+- current APC/MBT/APC/Scout objective baseline;
+- APC/MBT/Missile/Scout for guided long-range pressure;
+- APC/MBT/Drone/Missile for sensor-linked anti-armor pressure (verify legal cost and objective capture coverage);
+- APC/MBT/Engineer/Scout for smoke/mine utility.
+Only compare legal drafts (3–5 units, budget ≤12), same seeds, both sides, all families and all house opponents. The example variants are hypotheses, not recommended releases.
