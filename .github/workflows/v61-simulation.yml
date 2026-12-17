@@ -1,0 +1,42 @@
+name: V6.1 Official Battle.Training Simulation
+
+on:
+  push:
+    branches: [fx1/v61-adaptive-drone-missile]
+    paths: ['fx1-v61/candidate.js', '.github/workflows/v61-simulation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download official Battle.Training simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: Run 768 paired games against official house styles
+        run: |
+          set -euo pipefail
+          node .bt-sdk/local-test.mjs fx1-v61/candidate.js --rules s3 --seeds 192 --vs brawler,holder,random,hunter --save results/
+      - name: Upload full simulation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v61-s3-768-results-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
