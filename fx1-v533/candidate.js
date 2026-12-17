@@ -186,14 +186,15 @@ function plan(units){
     home=priority.map(x=>x[0]);
   }
   const now=active.filter(u=>u.id!==delayedId||tickCounter>=(CFG.delay||0));
-  // Re-plan immediately when an objective changes hands. The previous
-  // 100-tick cadence could leave the squad following stale assignments after
-  // a point flipped, contributing to hill-lock losses.
-  if(teamSize===now.length && !ownershipChanged && tickCounter-lastPlan<(CFG.plan||100))return;
-  lastPlan=tickCounter; teamSize=now.length;
+  // Detect objective ownership before evaluating the planning cadence.
+  // This ordering avoids a temporal-dead-zone reference on the first tick.
   const signature=(opoints||[]).map(p=>p.owner).join(",");
   const ownershipChanged=signature!==ownerSignature;
   if(ownershipChanged)ownerSignature=signature;
+  // Re-plan immediately when an objective changes hands rather than waiting
+  // for the normal 100-tick cadence.
+  if(teamSize===now.length && !ownershipChanged && tickCounter-lastPlan<(CFG.plan||100))return;
+  lastPlan=tickCounter; teamSize=now.length;
   const next=new Map(), counts=routes.map(()=>0);
   for(const u of now){
     const prev=slots.get(u.id);
