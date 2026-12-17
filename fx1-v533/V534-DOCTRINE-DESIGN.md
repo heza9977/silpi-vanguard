@@ -121,7 +121,8 @@ The current official docs describe Season 3 as `s3.0.1`, a patch over `s3.0.0` t
 ### Draft hypotheses, not conclusions
 The current APC + MBT + APC + Scout draft spends the full 12-point budget and doubles objective capture on two units. This likely explains why FX1 can win despite lower damage than V6. Its trade-off is weaker long-range reach and no dedicated spotter/missile pair. Test a controlled matrix, for example:
 - current APC/MBT/APC/Scout objective baseline;
-- APC/MBT/Missile/Scout for guided long-range pressure;
-- APC/MBT/Drone/Missile for sensor-linked anti-armor pressure (verify legal cost and objective capture coverage);
+- APC/MBT/Missile (11 points) for guided long-range pressure;
+- Scout/MBT/Drone/Missile (12 points) for sensor-linked anti-armor pressure;
+- APC/MBT/Drone/Scout (11 points) to retain APC capture leverage while adding aerial vision;
 - APC/MBT/Engineer/Scout for smoke/mine utility.
 Only compare legal drafts (3–5 units, budget ≤12), same seeds, both sides, all families and all house opponents. The example variants are hypotheses, not recommended releases.
