@@ -1,0 +1,64 @@
+name: V6.11 Paired Baseline Validation
+
+on:
+  push:
+    branches: [fx1/v611-state-reset-and-threat-memory]
+    paths: ['fx1-v611/**', '.github/workflows/v611-validation.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paired-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax, roster and isolated-state checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check fx1-v611/candidate.js
+          node --check fx1-v611/baseline-v610.js
+          node <<'NODE'
+          const fs = require('fs');
+          const c = fs.readFileSync('fx1-v611/candidate.js', 'utf8');
+          const b = fs.readFileSync('fx1-v611/baseline-v610.js', 'utf8');
+          const m = c.match(/const pick = (\[[^\]]+\])/);
+          if (!m) throw new Error('V6.11 roster missing');
+          const roster = JSON.parse(m[1].replaceAll("'", '"'));
+          if (JSON.stringify(roster) !== JSON.stringify(['drone','drone','missile','missile'])) throw new Error('Roster changed');
+          if (!c.includes('droneHitStreak = new Map();')) throw new Error('Match-local threat memory reset missing');
+          if (c === b) throw new Error('Candidate is identical to baseline');
+          console.log('V6.11 syntax, exact roster, match-local reset and baseline difference verified.');
+          NODE
+      - name: Download official Battle.Training simulator
+        run: |
+          set -euo pipefail
+          mkdir -p .bt-sdk results/v610-all results/v611-all results/v610-hunter results/v611-hunter
+          curl --fail --location --retry 3 https://api.battle.training/sdk/arena-sim.mjs -o .bt-sdk/arena-sim.mjs
+          curl --fail --location --retry 3 https://api.battle.training/sdk/local-test.mjs -o .bt-sdk/local-test.mjs
+          test -s .bt-sdk/arena-sim.mjs
+          test -s .bt-sdk/local-test.mjs
+      - name: V6.10 baseline — all four opponents, 128 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v611/baseline-v610.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/v610-all/
+      - name: V6.11 candidate — same four opponents, same 128 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v611/candidate.js --rules s3 --seeds 128 --vs brawler,holder,random,hunter --save results/v611-all/
+      - name: V6.10 Hunter stress — 384 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v611/baseline-v610.js --rules s3 --seeds 384 --vs hunter --save results/v610-hunter/
+      - name: V6.11 Hunter stress — same 384 seeds
+        run: node .bt-sdk/local-test.mjs fx1-v611/candidate.js --rules s3 --seeds 384 --vs hunter --save results/v611-hunter/
+      - name: Upload paired metrics and replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v611-paired-validation-${{ github.run_id }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
