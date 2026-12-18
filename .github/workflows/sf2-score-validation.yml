@@ -1,0 +1,16 @@
+name: SF2 score validation
+on:
+  push:
+    branches: [sf2/score-validation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test sf2/score-validation.test.cjs
