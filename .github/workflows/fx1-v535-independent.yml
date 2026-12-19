@@ -1,21 +1,21 @@
-name: Silpi Silpi FX1 V5.3.5 independent S3 validation
+name: Silpi FX1 V5.3.6 paired S3 validation
 on:
   push:
-    branches: [fx1/v535-opponent-counter-doctrine]
-    paths: ['fx1-v535/candidate.js']
+    branches: [fx1/v536-paired-hunter-holder]
+    paths: ['fx1-v536/candidate.js', 'fx1-v536/validate.py']
   pull_request:
     branches: [main]
-    paths: ['fx1-v535/candidate.js', '.github/workflows/fx1-v535-independent.yml', 'fx1-v535/validate.py']
+    paths: ['fx1-v536/candidate.js', 'fx1-v536/validate.py', 'fx1-v535/candidate.js', '.github/workflows/fx1-v535-independent.yml']
 permissions:
   contents: read
 jobs:
   maps:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        entry: [candidate, v6]
+        entry: [candidate, v535, v6-live]
     env:
       ENTRY: ${{ matrix.entry }}
     steps:
@@ -34,7 +34,7 @@ jobs:
           e1bb4b8845628237f9a420ae9f248d3b99ba227094936a4769385b6d78c8184a  arena-sim.mjs
           007c84da28ec3c8c5c42f64fcb240feb64fd596ba8c5d65d8b86c7337217ed67  local-test.mjs
           HASH
-          python3 fx1-v535/validate.py
+          python3 fx1-v536/validate.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -57,11 +57,17 @@ jobs:
           def read(name):
               report=json.loads(pathlib.Path(f'audit/validation-{name}/audit.json').read_text())
               assert report['entry']==name and report['commit']==os.environ['GITHUB_SHA']
-              assert report['games']==768
+              assert report['s3']['games']==768 and report['s2']['games']==768
               return report
-          a,b=read('candidate'),read('v6')
-          assert a['map_digest']==b['map_digest']
-          print('FX1', a['wins'], 'V6', b['wins'], 'maps', a['map_digest'])
-          print('FX1 simulator threshold', 'MET' if a['threshold_met'] else 'BELOW')
+          a,b,c=read('candidate'),read('v535'),read('v6-live')
+          for rule in ('s3','s2'):
+              assert a[rule]['map_digest']==b[rule]['map_digest']==c[rule]['map_digest']
+              print(rule, 'V5.3.6', a[rule]['wins'], '/', a[rule]['games'],
+                    'V5.3.5', b[rule]['wins'], 'active V6 v27.js', c[rule]['wins'])
+              print(rule, 'V5.3.6 delta vs V5.3.5:', a[rule]['wins']-b[rule]['wins'],
+                    'vs V6:', a[rule]['wins']-c[rule]['wins'])
+          print('Both rulesets >=95%:', a['threshold_met'])
+          print('Active V6 source is the exact user-provided v27.js, pinned in fx1-v536/active-v6-v27.js.')
+          print('Simulation only. No release action.')
           print('Simulation only. No release action.')
           PY
